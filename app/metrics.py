@@ -7,16 +7,13 @@ p95 is the median of daily p95s: a true p95 can't be rebuilt from daily numbers.
 from __future__ import annotations
 
 import statistics
+from collections.abc import Sequence
 from datetime import date, timedelta
 
 from .data import Row
+from .rules import DEFAULT_RULES, Rule
 
-RECENT_DAYS, BASELINE_DAYS = 7, 21
-
-# "Getting worse" = last 7 days vs the 21 before, by at least:
-ERROR_RATIO, ERROR_MIN_PP, ERROR_CRITICAL = 1.5, 0.10, 3.0
-P95_RATIO, P95_CRITICAL = 1.3, 2.0
-COST_RATIO = 1.25
+RECENT_DAYS, BASELINE_DAYS = 7, 21  # "getting worse" = last 7 days vs the 21 before
 
 
 def filter_rows(rows: list[Row], service=None, start: date | None = None, end: date | None = None,
@@ -59,62 +56,25 @@ def _summary(rows):
     return {"error_rate_pct": error_rate(rows), "p95_ms_median": median_p95(rows), "cost_per_day": cost_per_day(rows)}
 
 
-def _ratio(new, old):
-    return round(new / old, 2) if new is not None and old else None
-
-
-def assess(rows: list[Row], as_of: date) -> dict:
+def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) -> dict:
     """Is this service getting worse? `rows` = full history of one service (or a group)."""
     recent_start = as_of - timedelta(days=RECENT_DAYS - 1)
     base_start = recent_start - timedelta(days=BASELINE_DAYS)
-    recent = [r for r in rows if recent_start.isoformat() <= r.date <= as_of.isoformat()]
-    base = [r for r in rows if base_start.isoformat() <= r.date < recent_start.isoformat()]
-    now, before = _summary(recent), _summary(base)
-    result = {"status": "ok", "signals": [], "recent": now, "baseline": before}
+    history = [r for r in rows if r.date <= as_of.isoformat()]
+    recent = [r for r in history if r.date >= recent_start.isoformat()]
+    base = [r for r in history if base_start.isoformat() <= r.date < recent_start.isoformat()]
+    result = {"status": "ok", "signals": [], "recent": _summary(recent), "baseline": _summary(base)}
 
     if not recent or len({r.date for r in base}) < RECENT_DAYS:
         result["status"] = "unknown"
         return result
 
-    def signal(metric, ratio, critical_at, message, since=None):
-        severity = "critical" if critical_at and ratio >= critical_at else "warning"
-        result["signals"].append({"metric": metric, "ratio": ratio, "severity": severity,
-                                  "since": since, "message": message})
-
-    r = _ratio(now["error_rate_pct"], before["error_rate_pct"])
-    if r and r >= ERROR_RATIO and now["error_rate_pct"] - before["error_rate_pct"] >= ERROR_MIN_PP:
-        since = _worse_since(rows, as_of, lambda x: 100 * x.errors / x.requests if x.requests else None,
-                             before["error_rate_pct"] * ERROR_RATIO)
-        signal("error_rate", r, ERROR_CRITICAL,
-               f"Error rate {now['error_rate_pct']:.2f}% vs {before['error_rate_pct']:.2f}% before ({r:.1f}x)", since)
-
-    r = _ratio(now["p95_ms_median"], before["p95_ms_median"])
-    if r and r >= P95_RATIO:
-        since = _worse_since(rows, as_of, lambda x: x.p95_ms, before["p95_ms_median"] * P95_RATIO)
-        signal("p95_ms", r, P95_CRITICAL,
-               f"p95 {now['p95_ms_median']:.0f} ms vs {before['p95_ms_median']:.0f} ms before ({r:.1f}x)", since)
-
-    r = _ratio(now["cost_per_day"], before["cost_per_day"])
-    if r and r >= COST_RATIO:
-        signal("cost", r, None, f"Spend ${now['cost_per_day']:.0f}/day vs ${before['cost_per_day']:.0f}/day before ({r:.1f}x)")
-
+    checks = (rule.check(history, base_start.isoformat(), recent_start.isoformat()) for rule in rules)
+    result["signals"] = [s for s in checks if s]
     if result["signals"]:
         severities = {s["severity"] for s in result["signals"]}
         result["status"] = "critical" if "critical" in severities else "warning"
     return result
-
-
-def _worse_since(rows, as_of, value, threshold) -> str | None:
-    """Earliest day from which every day up to as_of is over the threshold (missing days skipped)."""
-    since = None
-    for r in sorted((r for r in rows if r.date <= as_of.isoformat()), key=lambda r: r.date, reverse=True):
-        v = value(r)
-        if v is None:
-            continue
-        if v <= threshold:
-            break
-        since = r.date
-    return since
 
 
 def dashboard(all_rows: list[Row], service, start: date | None, end: date | None, q: str | None) -> dict:

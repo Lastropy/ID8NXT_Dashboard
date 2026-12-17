@@ -50,6 +50,35 @@ def test_rising_errors_are_flagged_with_start_date():
     assert signal["since"] == "2026-10-25"
 
 
+def test_weekend_dip_is_not_a_spend_increase():
+    rows = series(28)
+    for r in rows:
+        if date.fromisoformat(r.date).weekday() >= 5:  # Sat/Sun: half the traffic and spend
+            r.requests, r.errors, r.cost_usd = 500, 5, 5.0
+    assert assess(rows, date(2026, 10, 28))["status"] == "ok"
+
+
+def test_weekend_dip_does_not_hide_when_a_rise_started():
+    rows = series(28)
+    for r in rows:
+        weekend = date.fromisoformat(r.date).weekday() >= 5
+        r.cost_usd = 5.0 if weekend else 10.0
+        if r.date >= "2026-10-23":  # Friday: spend doubles, weekend dip included
+            r.cost_usd *= 2
+    signal = next(s for s in assess(rows, date(2026, 10, 28))["signals"] if s["metric"] == "cost")
+    assert signal["since"] == "2026-10-23"
+
+
+def test_custom_rule_is_used():
+    class AlwaysFlag:
+        def check(self, rows, base_start, recent_start):
+            return {"metric": "custom", "ratio": 2.0, "severity": "warning", "since": None, "message": "custom"}
+
+    health = assess(series(28), date(2026, 10, 28), rules=[AlwaysFlag()])
+    assert health["status"] == "warning"
+    assert [s["metric"] for s in health["signals"]] == ["custom"]
+
+
 def test_short_history_is_unknown_not_ok():
     assert assess(series(10), date(2026, 10, 10))["status"] == "unknown"
 

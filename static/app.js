@@ -155,7 +155,7 @@ function renderAttention(data) {
 }
 
 function alertHtml(item) {
-  // "Since" is the earliest day any signal reports; cost signals have none.
+  // "Since" is the earliest day any signal reports.
   const sinceDays = item.signals.map((s) => s.since).filter(Boolean).sort();
   const since = sinceDays.length ? ` getting worse since ${fmtDay(sinceDays[0])}` : " getting worse";
   const focusButton = state.service === item.service
