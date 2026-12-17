@@ -24,7 +24,9 @@ MAD_TO_SIGMA = 1.4826
 MIN_SIGMA = 0.05  # as a share of the median
 
 
-class Rule(Protocol):
+class Rule(Protocol):  # pylint: disable=too-few-public-methods  # one method is the whole contract
+    """Anything with a `check` can be an alert rule."""
+
     def check(self, rows: list[Row], base_start: str, recent_start: str) -> dict | None:
         """`rows` = history up to the last day. Recent days start at `recent_start`;
         the baseline runs from `base_start` up to it."""
@@ -32,6 +34,8 @@ class Rule(Protocol):
 
 @dataclass(frozen=True)
 class ZScoreRule(ABC):
+    """Flags a daily metric that sits well above its own normal."""
+
     metric: ClassVar[str]
     z: float = 3.0
     min_ratio: float = 1.25
@@ -42,17 +46,25 @@ class ZScoreRule(ABC):
         """This metric for one day's rows, or None if the day has no value."""
 
     @abstractmethod
-    def message(self, now: float, before: float, ratio: float) -> str: ...
+    def message(self, now: float, before: float, ratio: float) -> str:
+        """The alert text."""
 
-    def check(self, rows, base_start, recent_start):
+    def _daily_values(self, rows: list[Row]) -> dict[str, float]:
         by_day: dict[str, list[Row]] = {}
         for r in rows:
             by_day.setdefault(r.date, []).append(r)
         values = {d: self.value(day) for d, day in by_day.items()}
-        values = {d: v for d, v in values.items() if v is not None}
+        return {d: v for d, v in values.items() if v is not None}
 
-        factors = _weekday_factors({d: v for d, v in values.items() if base_start <= d < recent_start})
-        adjusted = {d: v / (factors.get(date.fromisoformat(d).weekday()) or 1) for d, v in values.items()}
+    def check(self, rows, base_start, recent_start):
+        """The signal dict if the recent days are well above normal, else None."""
+        values = self._daily_values(rows)
+        factors = _weekday_factors(
+            {d: v for d, v in values.items() if base_start <= d < recent_start}
+        )
+        adjusted = {
+            d: v / (factors.get(date.fromisoformat(d).weekday()) or 1) for d, v in values.items()
+        }
         typical = [v for d, v in adjusted.items() if base_start <= d < recent_start]
         recent = [v for d, v in adjusted.items() if d >= recent_start]
         if not typical or not recent:
@@ -65,15 +77,25 @@ class ZScoreRule(ABC):
         if not m or now < line:
             return None
 
-        since = None
-        for d in sorted(adjusted, reverse=True):  # trailing run over the line
-            if adjusted[d] < line:
-                break
-            since = d
         ratio = round(now / m, 2)
         severity = "critical" if self.critical_ratio and ratio >= self.critical_ratio else "warning"
-        return {"metric": self.metric, "ratio": ratio, "severity": severity, "since": since,
-                "message": self.message(now, m, ratio)}
+        return {
+            "metric": self.metric,
+            "ratio": ratio,
+            "severity": severity,
+            "since": _run_start(adjusted, line),
+            "message": self.message(now, m, ratio),
+        }
+
+
+def _run_start(adjusted: dict[str, float], line: float) -> str | None:
+    """First day of the unbroken run over `line` that ends on the last day."""
+    since = None
+    for d in sorted(adjusted, reverse=True):
+        if adjusted[d] < line:
+            break
+        since = d
+    return since
 
 
 def _weekday_factors(values: dict[str, float]) -> dict[int, float]:
@@ -88,6 +110,8 @@ def _weekday_factors(values: dict[str, float]) -> dict[int, float]:
 
 @dataclass(frozen=True)
 class ErrorRate(ZScoreRule):
+    """Errors as a share of requests."""
+
     metric: ClassVar[str] = "error_rate"
     min_ratio: float = 1.5
     critical_ratio: float | None = 3.0
@@ -102,13 +126,17 @@ class ErrorRate(ZScoreRule):
 
     def check(self, rows, base_start, recent_start):
         recent = [r for r in rows if r.date >= recent_start]
-        if sum(r.requests for r in recent) < self.min_requests_per_day * len({r.date for r in recent}):
+        if sum(r.requests for r in recent) < self.min_requests_per_day * len(
+            {r.date for r in recent}
+        ):
             return None
         return super().check(rows, base_start, recent_start)
 
 
 @dataclass(frozen=True)
 class Latency(ZScoreRule):
+    """The daily p95 latency."""
+
     metric: ClassVar[str] = "p95_ms"
     critical_ratio: float | None = 2.0
 
@@ -123,6 +151,8 @@ class Latency(ZScoreRule):
 
 @dataclass(frozen=True)
 class Spend(ZScoreRule):
+    """Total cost per day."""
+
     metric: ClassVar[str] = "cost"
 
     def value(self, day):

@@ -14,6 +14,8 @@ python run.py e2e      # 3 browser tests (installs Playwright and Chromium)
 
 Python 3.10+. The first run creates `.venv` and installs the dependencies from `pyproject.toml`.
 
+Contributors: `pip install -e ".[dev]" && pre-commit install`. The hooks then format and lint on every commit.
+
 ## What the page answers
 
 1. **Is anything getting worse?** Alert banner at the top.

@@ -16,32 +16,45 @@ from .rules import DEFAULT_RULES, Rule
 RECENT_DAYS, BASELINE_DAYS = 7, 21  # "getting worse" = last 7 days vs the 21 before
 
 
-def filter_rows(rows: list[Row], service=None, start: date | None = None, end: date | None = None,
-                q: str | None = None) -> list[Row]:
+def filter_rows(
+    rows: list[Row],
+    service=None,
+    start: date | None = None,
+    end: date | None = None,
+    q: str | None = None,
+) -> list[Row]:
+    """Rows matching the service, date range and search text."""
     q = (q or "").strip().lower()
-    return [r for r in rows
-            if (not service or r.service == service)
-            and (not start or r.date >= start.isoformat())
-            and (not end or r.date <= end.isoformat())
-            and (not q or q in r.service or q in r.region.lower())]
+    return [
+        r
+        for r in rows
+        if (not service or r.service == service)
+        and (not start or r.date >= start.isoformat())
+        and (not end or r.date <= end.isoformat())
+        and (not q or q in r.service or q in r.region.lower())
+    ]
 
 
 def error_rate(rows: list[Row]) -> float | None:
+    """Total errors over total requests, as a percentage."""
     requests = sum(r.requests for r in rows)
     return round(100 * sum(r.errors for r in rows) / requests, 3) if requests else None
 
 
 def median_p95(rows: list[Row]) -> float | None:
+    """Median of the daily p95s, ignoring days without one."""
     values = [r.p95_ms for r in rows if r.p95_ms is not None]
     return round(statistics.median(values), 1) if values else None
 
 
 def cost_per_day(rows: list[Row]) -> float | None:
+    """Average spend per distinct day."""
     days = {r.date for r in rows}
     return round(sum(r.cost_usd for r in rows) / len(days), 2) if days else None
 
 
 def totals(rows: list[Row]) -> dict:
+    """Headline numbers for a set of rows."""
     return {
         "requests": sum(r.requests for r in rows),
         "errors": sum(r.errors for r in rows),
@@ -53,7 +66,11 @@ def totals(rows: list[Row]) -> dict:
 
 
 def _summary(rows):
-    return {"error_rate_pct": error_rate(rows), "p95_ms_median": median_p95(rows), "cost_per_day": cost_per_day(rows)}
+    return {
+        "error_rate_pct": error_rate(rows),
+        "p95_ms_median": median_p95(rows),
+        "cost_per_day": cost_per_day(rows),
+    }
 
 
 def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) -> dict:
@@ -69,7 +86,9 @@ def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) 
         result["status"] = "unknown"
         return result
 
-    checks = (rule.check(history, base_start.isoformat(), recent_start.isoformat()) for rule in rules)
+    checks = (
+        rule.check(history, base_start.isoformat(), recent_start.isoformat()) for rule in rules
+    )
     result["signals"] = [s for s in checks if s]
     if result["signals"]:
         severities = {s["severity"] for s in result["signals"]}
@@ -77,7 +96,9 @@ def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) 
     return result
 
 
-def dashboard(all_rows: list[Row], service, start: date | None, end: date | None, q: str | None) -> dict:
+def dashboard(
+    all_rows: list[Row], service, start: date | None, end: date | None, q: str | None
+) -> dict:
     """Everything the page renders for one filter selection."""
     rows = filter_rows(all_rows, service, start, end, q)
     last_day = date.fromisoformat(max(r.date for r in all_rows))
@@ -86,32 +107,51 @@ def dashboard(all_rows: list[Row], service, start: date | None, end: date | None
     per_service = []
     for s in sorted({r.service for r in rows}):
         mine = [r for r in rows if r.service == s]
-        per_service.append({
-            "service": s,
-            "region": statistics.mode(r.region for r in mine),
-            **totals(mine),
-            # Trend uses full history, so a short date range still gets alerts.
-            "health": assess([r for r in all_rows if r.service == s], as_of),
-        })
+        per_service.append(
+            {
+                "service": s,
+                "region": statistics.mode(r.region for r in mine),
+                **totals(mine),
+                # Trend uses full history, so a short date range still gets alerts.
+                "health": assess([r for r in all_rows if r.service == s], as_of),
+            }
+        )
     rank = {"critical": 0, "warning": 1, "unknown": 2, "ok": 3}
     per_service.sort(key=lambda p: (rank[p["health"]["status"]], -p["cost_usd"]))
 
     visible = {p["service"] for p in per_service}
     daily: dict[str, list[dict]] = {}
     for r in rows:
-        daily.setdefault(r.service, []).append({
-            "date": r.date, "requests": r.requests, "errors": r.errors,
-            "error_rate_pct": round(100 * r.errors / r.requests, 3) if r.requests else None,
-            "p95_ms": r.p95_ms, "cost_usd": r.cost_usd,
-        })
+        daily.setdefault(r.service, []).append(
+            {
+                "date": r.date,
+                "requests": r.requests,
+                "errors": r.errors,
+                "error_rate_pct": round(100 * r.errors / r.requests, 3) if r.requests else None,
+                "p95_ms": r.p95_ms,
+                "cost_usd": r.cost_usd,
+            }
+        )
 
     return {
-        "filters": {"service": service, "start": start and start.isoformat(), "end": end and end.isoformat(),
-                    "q": q or None, "as_of": as_of.isoformat()},
+        "filters": {
+            "service": service,
+            "start": start and start.isoformat(),
+            "end": end and end.isoformat(),
+            "q": q or None,
+            "as_of": as_of.isoformat(),
+        },
         "totals": totals(rows),
         "trend": assess([r for r in all_rows if r.service in visible], as_of) if visible else None,
-        "attention": [{"service": p["service"], "status": p["health"]["status"], "signals": p["health"]["signals"]}
-                      for p in per_service if p["health"]["status"] in ("critical", "warning")],
+        "attention": [
+            {
+                "service": p["service"],
+                "status": p["health"]["status"],
+                "signals": p["health"]["signals"],
+            }
+            for p in per_service
+            if p["health"]["status"] in ("critical", "warning")
+        ],
         "services": per_service,
         "daily": daily,
     }

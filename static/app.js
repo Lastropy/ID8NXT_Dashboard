@@ -5,16 +5,25 @@
 
 // ---------------------------------------------------------------- shared state
 
-let services = [];                 // all service names, from /api/meta (fixes colour order)
+let services = []; // all service names, from /api/meta (fixes colour order)
 let meta = null;
-const state = { service: "", q: "", start: "", end: "" };   // mirrored in the URL
-let requestId = 0;                 // lets us ignore a slow response that arrives late
+const state = { service: "", q: "", start: "", end: "" }; // mirrored in the URL
+let requestId = 0; // lets us ignore a slow response that arrives late
 
 const $ = (id) => document.getElementById(id);
 const number = new Intl.NumberFormat("en-US");
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const fullDayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const dayFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const fullDayFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 // ---------------------------------------------------------------- small helpers
 
@@ -24,7 +33,12 @@ const fmtDay = (iso) => dayFormat.format(parseDay(iso));
 const dayNumber = (iso) => Math.round(parseDay(iso).getTime() / 86400000);
 const isoFromDayNumber = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
 
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = (s) =>
+  String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 const pct = (v) => (v == null ? "—" : v.toFixed(2) + "%");
 const money = (v) => "$" + number.format(Math.round(v));
 const perDay = (v) => (v == null ? "—" : money(v) + "/day");
@@ -62,7 +76,7 @@ function clearError() {
 function readUrl() {
   const p = new URLSearchParams(location.search);
   for (const key of Object.keys(state)) state[key] = p.get(key) || "";
-  if (state.service && !services.includes(state.service)) state.service = "";   // would only 404
+  if (state.service && !services.includes(state.service)) state.service = ""; // would only 404
 }
 
 function writeUrl() {
@@ -95,7 +109,9 @@ async function getJson(url) {
       const body = await res.json();
       // FastAPI sends a string for errors we raise, and a list for validation errors.
       detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join("; ") : body.detail;
-    } catch (_) { /* keep statusText */ }
+    } catch (_) {
+      /* keep statusText */
+    }
     throw new Error(detail);
   }
   return res.json();
@@ -103,7 +119,7 @@ async function getJson(url) {
 
 async function refresh() {
   writeUrl();
-  const id = ++requestId;   // also invalidates any request still in flight
+  const id = ++requestId; // also invalidates any request still in flight
   if (state.start && state.end && state.start > state.end) {
     showError("“From” must be on or before “To”.");
     return;
@@ -112,7 +128,7 @@ async function refresh() {
   for (const [key, value] of Object.entries(state)) if (value) params.set(key, value);
   try {
     const data = await getJson("/api/dashboard?" + params);
-    if (id !== requestId) return;            // a newer request has already been sent
+    if (id !== requestId) return; // a newer request has already been sent
     clearError();
     render(data);
   } catch (err) {
@@ -130,7 +146,8 @@ function render(data) {
   renderTable(data);
 }
 
-const rangeLabel = (filters) => `${fmtDay(filters.start || meta.date_min)} – ${fmtDay(filters.end || meta.date_max)}`;
+const rangeLabel = (filters) =>
+  `${fmtDay(filters.start || meta.date_min)} – ${fmtDay(filters.end || meta.date_max)}`;
 
 function renderAsOf(data) {
   const { filters, totals } = data;
@@ -150,17 +167,26 @@ function renderAttention(data) {
     return;
   }
   box.innerHTML = data.attention.map(alertHtml).join("");
-  box.querySelectorAll("[data-focus]").forEach((btn) =>
-    btn.addEventListener("click", () => setState({ service: btn.dataset.focus })));
+  box
+    .querySelectorAll("[data-focus]")
+    .forEach((btn) =>
+      btn.addEventListener("click", () => setState({ service: btn.dataset.focus })),
+    );
 }
 
 function alertHtml(item) {
   // "Since" is the earliest day any signal reports.
-  const sinceDays = item.signals.map((s) => s.since).filter(Boolean).sort();
-  const since = sinceDays.length ? ` getting worse since ${fmtDay(sinceDays[0])}` : " getting worse";
-  const focusButton = state.service === item.service
-    ? ""
-    : `<button type="button" class="ghost" data-focus="${esc(item.service)}">Focus</button>`;
+  const sinceDays = item.signals
+    .map((s) => s.since)
+    .filter(Boolean)
+    .sort();
+  const since = sinceDays.length
+    ? ` getting worse since ${fmtDay(sinceDays[0])}`
+    : " getting worse";
+  const focusButton =
+    state.service === item.service
+      ? ""
+      : `<button type="button" class="ghost" data-focus="${esc(item.service)}">Focus</button>`;
   return `<div class="alert ${item.status}">
     ${badge(item.status)}
     <div class="body">
@@ -187,7 +213,9 @@ function renderKpis(data) {
     {
       label: "Spend · last 7 days",
       value: empty ? "—" : perDay(recent?.cost_per_day),
-      delta: delta(`vs ${perDay(before?.cost_per_day)} before · ${money(totals.cost_usd)} in selected range`),
+      delta: delta(
+        `vs ${perDay(before?.cost_per_day)} before · ${money(totals.cost_usd)} in selected range`,
+      ),
     },
     {
       label: "Requests · selected range",
@@ -195,9 +223,12 @@ function renderKpis(data) {
       delta: empty ? "—" : `${number.format(totals.errors)} errors`,
     },
   ];
-  $("kpis").innerHTML = tiles.map((t) =>
-    `<div class="card kpi"><div class="label">${t.label}</div><div class="value">${t.value}</div><div class="delta">${t.delta}</div></div>`
-  ).join("");
+  $("kpis").innerHTML = tiles
+    .map(
+      (t) =>
+        `<div class="card kpi"><div class="label">${t.label}</div><div class="value">${t.value}</div><div class="delta">${t.delta}</div></div>`,
+    )
+    .join("");
 }
 
 // ---------------------------------------------------------------- rendering: charts
@@ -205,7 +236,13 @@ function renderKpis(data) {
 function renderCharts(data) {
   const asOf = data.filters.as_of;
   lineChart($("chart-errors"), data.daily, "error_rate_pct", (v) => pct(v), asOf);
-  lineChart($("chart-p95"), data.daily, "p95_ms", (v) => `${number.format(Math.round(v))} ms`, asOf);
+  lineChart(
+    $("chart-p95"),
+    data.daily,
+    "p95_ms",
+    (v) => `${number.format(Math.round(v))} ms`,
+    asOf,
+  );
 }
 
 const CHART = { w: 560, h: 240, left: 44, right: 12, top: 18, bottom: 26 };
@@ -227,8 +264,9 @@ function pathFor(points) {
   const parts = [];
   let run = [];
   const flush = () => {
-    if (run.length === 1) run.push(run[0]);   // a lone point still draws a dot
-    if (run.length) parts.push("M" + run.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L"));
+    if (run.length === 1) run.push(run[0]); // a lone point still draws a dot
+    if (run.length)
+      parts.push("M" + run.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L"));
     run = [];
   };
   for (const p of points) {
@@ -243,7 +281,9 @@ function lineChart(container, seriesByService, key, formatFn, asOf) {
   const plot = container.querySelector(".plot");
   const legend = container.querySelector(".legend");
   const names = services.filter((s) => seriesByService[s] && seriesByService[s].length);
-  const values = names.flatMap((s) => seriesByService[s].map((r) => r[key])).filter((v) => v != null);
+  const values = names
+    .flatMap((s) => seriesByService[s].map((r) => r[key]))
+    .filter((v) => v != null);
 
   if (values.length === 0) {
     legend.innerHTML = "";
@@ -252,8 +292,9 @@ function lineChart(container, seriesByService, key, formatFn, asOf) {
   }
 
   // Only the swatch is coloured; the label keeps the normal text colour.
-  legend.innerHTML = names.map((s) =>
-    `<span><i style="color:${colorOf(s)}"></i>${esc(s)}</span>`).join("");
+  legend.innerHTML = names
+    .map((s) => `<span><i style="color:${colorOf(s)}"></i>${esc(s)}</span>`)
+    .join("");
 
   // Scales
   const { w, h, left, right, top, bottom } = CHART;
@@ -262,13 +303,20 @@ function lineChart(container, seriesByService, key, formatFn, asOf) {
   const lastDay = dayNumber(days[days.length - 1]);
   const ticks = niceTicks(Math.max(...values) * 1.1);
   const yMax = ticks[ticks.length - 1];
-  const x = (day) => left + (lastDay === firstDay ? 0.5 : (day - firstDay) / (lastDay - firstDay)) * (w - left - right);
+  const x = (day) =>
+    left +
+    (lastDay === firstDay ? 0.5 : (day - firstDay) / (lastDay - firstDay)) * (w - left - right);
   const y = (v) => top + (1 - v / yMax) * (h - top - bottom);
 
   // Gridlines and y labels (the unit is in the chart title, so labels are plain numbers)
-  const grid = ticks.map((t) => `<line x1="${left}" x2="${w - right}" y1="${y(t)}" y2="${y(t)}"/>`).join("");
-  const yLabels = ticks.map((t) =>
-    `<text x="${left - 6}" y="${y(t) + 4}" text-anchor="end">${number.format(t)}</text>`).join("");
+  const grid = ticks
+    .map((t) => `<line x1="${left}" x2="${w - right}" y1="${y(t)}" y2="${y(t)}"/>`)
+    .join("");
+  const yLabels = ticks
+    .map(
+      (t) => `<text x="${left - 6}" y="${y(t) + 4}" text-anchor="end">${number.format(t)}</text>`,
+    )
+    .join("");
 
   // x labels roughly every 7 days
   let xLabels = "";
@@ -279,18 +327,27 @@ function lineChart(container, seriesByService, key, formatFn, asOf) {
   // Shade the last 7 days up to as_of
   const recentFrom = Math.max(dayNumber(asOf) - 6, firstDay);
   const recentTo = Math.min(dayNumber(asOf), lastDay);
-  const recent = recentTo >= recentFrom
-    ? `<rect class="recent" x="${x(recentFrom)}" y="${top}" width="${x(recentTo) - x(recentFrom)}" height="${h - top - bottom}"/>
+  const recent =
+    recentTo >= recentFrom
+      ? `<rect class="recent" x="${x(recentFrom)}" y="${top}" width="${x(recentTo) - x(recentFrom)}" height="${h - top - bottom}"/>
        <text class="recent-label" x="${x(recentFrom) + 4}" y="${top - 5}">last 7 days</text>`
-    : "";
+      : "";
 
-  const lines = names.map((s) => {
-    const points = seriesByService[s].map((r) => (r[key] == null ? null : [x(dayNumber(r.date)), y(r[key])]));
-    return `<path class="line" data-service="${esc(s)}" style="stroke:${colorOf(s)}" d="${pathFor(points)}"/>`;
-  }).join("");
+  const lines = names
+    .map((s) => {
+      const points = seriesByService[s].map((r) =>
+        r[key] == null ? null : [x(dayNumber(r.date)), y(r[key])],
+      );
+      return `<path class="line" data-service="${esc(s)}" style="stroke:${colorOf(s)}" d="${pathFor(points)}"/>`;
+    })
+    .join("");
 
-  const dots = names.map((s) =>
-    `<circle class="dot" data-service="${esc(s)}" r="4" style="fill:${colorOf(s)}" visibility="hidden"/>`).join("");
+  const dots = names
+    .map(
+      (s) =>
+        `<circle class="dot" data-service="${esc(s)}" r="4" style="fill:${colorOf(s)}" visibility="hidden"/>`,
+    )
+    .join("");
 
   plot.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(container.querySelector("h2").textContent)}">
     ${recent}
@@ -302,7 +359,17 @@ function lineChart(container, seriesByService, key, formatFn, asOf) {
     <rect class="hover-area" x="${left}" y="${top}" width="${w - left - right}" height="${h - top - bottom}" fill="transparent"/>
   </svg>`;
 
-  attachHover(plot.querySelector("svg"), { names, seriesByService, key, formatFn, days, firstDay, lastDay, x, y });
+  attachHover(plot.querySelector("svg"), {
+    names,
+    seriesByService,
+    key,
+    formatFn,
+    days,
+    firstDay,
+    lastDay,
+    x,
+    y,
+  });
 }
 
 // Hover: snap to the nearest day, draw a vertical line and a dot per series, show the tooltip.
@@ -339,9 +406,17 @@ function attachHover(svg, c) {
     });
     // Highest first; services with no value for the day go last.
     rows.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
-    showTooltip(event, `<div class="t-date">${fmtDay(date)}</div>` + rows.map((r) =>
-      `<div class="t-row"><i style="background:${colorOf(r.service)}"></i><span>${esc(r.service)}</span>` +
-      `<span>${r.value == null ? "—" : c.formatFn(r.value)}</span></div>`).join(""));
+    showTooltip(
+      event,
+      `<div class="t-date">${fmtDay(date)}</div>` +
+        rows
+          .map(
+            (r) =>
+              `<div class="t-row"><i style="background:${colorOf(r.service)}"></i><span>${esc(r.service)}</span>` +
+              `<span>${r.value == null ? "—" : c.formatFn(r.value)}</span></div>`,
+          )
+          .join(""),
+    );
   });
 
   area.addEventListener("mouseleave", () => {
@@ -353,7 +428,9 @@ function attachHover(svg, c) {
 
 // The date in `days` (sorted ISO strings) closest to `dayNum`.
 function nearest(days, dayNum) {
-  return days.reduce((best, d) => (Math.abs(dayNumber(d) - dayNum) < Math.abs(dayNumber(best) - dayNum) ? d : best));
+  return days.reduce((best, d) =>
+    Math.abs(dayNumber(d) - dayNum) < Math.abs(dayNumber(best) - dayNum) ? d : best,
+  );
 }
 
 function showTooltip(event, html) {
@@ -381,7 +458,9 @@ function renderTable(data) {
   body.innerHTML = data.services.map((s) => rowHtml(s, range)).join("");
   body.querySelectorAll("tr").forEach((tr) => {
     const service = tr.dataset.service;
-    tr.addEventListener("click", () => setState({ service: state.service === service ? "" : service }));
+    tr.addEventListener("click", () =>
+      setState({ service: state.service === service ? "" : service }),
+    );
   });
 }
 
@@ -430,16 +509,19 @@ const NOTE_KINDS = {
 
 function renderNotes(notes) {
   $("notes-count").textContent = plural(notes.length, "fix applied", "fixes applied");
-  document.querySelector("#notes ul").innerHTML = notes.map((n) => {
-    const where = [n.date ? fmtDay(n.date) : "", n.service || ""].filter(Boolean).join(" · ");
-    return `<li><span class="kind">${esc(NOTE_KINDS[n.kind] || n.kind)}</span><span>${esc(where)}</span><span>${esc(n.detail)}</span></li>`;
-  }).join("");
+  document.querySelector("#notes ul").innerHTML = notes
+    .map((n) => {
+      const where = [n.date ? fmtDay(n.date) : "", n.service || ""].filter(Boolean).join(" · ");
+      return `<li><span class="kind">${esc(NOTE_KINDS[n.kind] || n.kind)}</span><span>${esc(where)}</span><span>${esc(n.detail)}</span></li>`;
+    })
+    .join("");
 }
 
 // ---------------------------------------------------------------- startup
 
 function initControls() {
-  $("f-service").innerHTML = `<option value="">All services</option>` +
+  $("f-service").innerHTML =
+    `<option value="">All services</option>` +
     services.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
   for (const id of ["f-start", "f-end"]) {
     $(id).min = meta.date_min;
@@ -457,7 +539,9 @@ function initControls() {
     timer = setTimeout(() => setState({ q: e.target.value.trim() }), 250);
   });
 
-  $("f-reset").addEventListener("click", () => setState({ service: "", q: "", start: "", end: "" }));
+  $("f-reset").addEventListener("click", () =>
+    setState({ service: "", q: "", start: "", end: "" }),
+  );
 }
 
 async function init() {

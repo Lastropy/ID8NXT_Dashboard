@@ -1,10 +1,17 @@
+"""Metrics and alert rules on small made-up series."""
+
 from datetime import date, timedelta
 
 from app.data import Row, load_clean
 from app.metrics import assess, dashboard, error_rate, filter_rows, median_p95
 
+# pylint: disable=missing-function-docstring  # test names say what they check
 
-def row(day, service="a", requests=1000, errors=10, p95=100.0, cost=10.0):
+
+# A builder with one argument per row field.
+def row(
+    day, service="a", requests=1000, errors=10, p95=100.0, cost=10.0
+):  # pylint: disable=too-many-arguments,too-many-positional-arguments
     return Row(day, service, "r1", requests, errors, p95, cost)
 
 
@@ -42,7 +49,7 @@ def test_steady_service_is_ok():
 
 def test_rising_errors_are_flagged_with_start_date():
     rows = series(28)
-    for r in rows[-4:]:          # last 4 days: 5x the errors
+    for r in rows[-4:]:  # last 4 days: 5x the errors
         r.errors = 50
     health = assess(rows, date(2026, 10, 28))
     assert health["status"] in ("warning", "critical")
@@ -70,9 +77,17 @@ def test_weekend_dip_does_not_hide_when_a_rise_started():
 
 
 def test_custom_rule_is_used():
-    class AlwaysFlag:
-        def check(self, rows, base_start, recent_start):
-            return {"metric": "custom", "ratio": 2.0, "severity": "warning", "since": None, "message": "custom"}
+    class AlwaysFlag:  # pylint: disable=too-few-public-methods  # a rule is just `check`
+        """Flags every service."""
+
+        def check(self, _rows, _base_start, _recent_start):
+            return {
+                "metric": "custom",
+                "ratio": 2.0,
+                "severity": "warning",
+                "since": None,
+                "message": "custom",
+            }
 
     health = assess(series(28), date(2026, 10, 28), rules=[AlwaysFlag()])
     assert health["status"] == "warning"

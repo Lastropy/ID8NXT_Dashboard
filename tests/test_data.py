@@ -2,10 +2,22 @@
 
 from app.data import clean, load_clean
 
+# pylint: disable=missing-function-docstring  # test names say what they check
 
-def rec(day, service, requests=1000, errors=10, p95=100, cost=10.0, region="r1"):
-    return {"date": day, "service": service, "region": region, "requests": requests,
-            "errors": errors, "p95_ms": p95, "cost_usd": cost}
+
+# A builder with one argument per record field.
+def rec(
+    day, service, requests=1000, errors=10, p95=100, cost=10.0, region="r1"
+):  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    return {
+        "date": day,
+        "service": service,
+        "region": region,
+        "requests": requests,
+        "errors": errors,
+        "p95_ms": p95,
+        "cost_usd": cost,
+    }
 
 
 def kinds(result):
@@ -55,8 +67,11 @@ def test_mislabelled_row_moves_to_the_service_it_matches():
 
 
 def test_conflicting_row_with_no_plausible_owner_is_dropped():
-    raw = [rec("2026-10-01", "a", requests=1_000), rec("2026-10-02", "a", requests=1_000),
-           rec("2026-10-02", "A", requests=900_000)]
+    raw = [
+        rec("2026-10-01", "a", requests=1_000),
+        rec("2026-10-02", "a", requests=1_000),
+        rec("2026-10-02", "A", requests=900_000),
+    ]
     result = clean(raw)
     assert [r.requests for r in result.rows] == [1_000, 1_000]
     assert "dropped" in kinds(result)
@@ -64,7 +79,7 @@ def test_conflicting_row_with_no_plausible_owner_is_dropped():
 
 def test_unreadable_records_are_dropped_with_a_note():
     result = clean([rec("not-a-date", "a"), {"date": "2026-10-01", "service": "a"}])
-    assert result.rows == []
+    assert not result.rows
     assert kinds(result) == ["invalid", "invalid"]
 
 
@@ -75,6 +90,7 @@ def test_gaps_are_reported():
 
 
 # --- the real file -------------------------------------------------------------------
+
 
 def test_real_file_is_one_row_per_service_per_day():
     result = load_clean()

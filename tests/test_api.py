@@ -1,12 +1,18 @@
+"""API responses, errors and a fake store."""
+
 from fastapi.testclient import TestClient
 
 from app.data import Note, Row
 from app.main import app, create_app
 
+# pylint: disable=missing-function-docstring  # test names say what they check
+
 client = TestClient(app)
 
 
 class FakeStore:
+    """Three tiny days for one service."""
+
     def rows(self):
         return [Row(f"2026-10-0{d}", "tiny", "eu", 100, 1, 50.0, 2.0) for d in (1, 2, 3)]
 
@@ -32,7 +38,9 @@ def test_meta_lists_services_and_data_notes():
 
 
 def test_usage_filters_by_service_and_date():
-    rows = client.get("/api/usage", params={"service": "ledger", "start": "2026-10-10", "end": "2026-10-12"}).json()
+    rows = client.get(
+        "/api/usage", params={"service": "ledger", "start": "2026-10-10", "end": "2026-10-12"}
+    ).json()
     assert [r["date"] for r in rows] == ["2026-10-10", "2026-10-11", "2026-10-12"]
     assert {r["service"] for r in rows} == {"ledger"}
 
@@ -46,7 +54,12 @@ def test_dashboard_for_one_service():
 
 def test_bad_inputs_get_clear_errors():
     assert client.get("/api/dashboard", params={"service": "nope"}).status_code == 404
-    assert client.get("/api/dashboard", params={"start": "2026-10-20", "end": "2026-10-01"}).status_code == 400
+    assert (
+        client.get(
+            "/api/dashboard", params={"start": "2026-10-20", "end": "2026-10-01"}
+        ).status_code
+        == 400
+    )
     assert client.get("/api/dashboard", params={"start": "yesterday"}).status_code == 422
 
 

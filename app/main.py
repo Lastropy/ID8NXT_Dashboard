@@ -16,22 +16,27 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
 def get_store(request: Request) -> UsageStore:
+    """The store the app was created with."""
     return request.app.state.store
 
 
 def check_filters(rows, service, start, end):
+    """Reject an unknown service or a start after the end."""
     services = {r.service for r in rows}
     if service and service not in services:
-        raise HTTPException(404, f"Unknown service {service!r}. Known: {', '.join(sorted(services))}")
+        raise HTTPException(
+            404, f"Unknown service {service!r}. Known: {', '.join(sorted(services))}"
+        )
     if start and end and start > end:
         raise HTTPException(400, "start must be on or before end")
 
 
 def create_app(store: UsageStore | None = None) -> FastAPI:
-    app = FastAPI(title="Service usage dashboard")
-    app.state.store = store or JsonFileStore()
+    """Build the app; tests pass a fake store."""
+    api = FastAPI(title="Service usage dashboard")
+    api.state.store = store or JsonFileStore()
 
-    @app.get("/api/meta")
+    @api.get("/api/meta")
     def meta(store: UsageStore = Depends(get_store)):
         """What the filters can offer, and every fix applied to the raw data."""
         rows = store.rows()
@@ -44,29 +49,39 @@ def create_app(store: UsageStore | None = None) -> FastAPI:
             "data_notes": [n.to_dict() for n in store.notes()],
         }
 
-    @app.get("/api/usage")
-    def usage(service: str | None = None, start: date | None = None, end: date | None = None,
-              q: str | None = Query(None, description="Matches service or region, case-insensitive"),
-              store: UsageStore = Depends(get_store)):
+    @api.get("/api/usage")
+    def usage(
+        service: str | None = None,
+        start: date | None = None,
+        end: date | None = None,
+        q: str | None = Query(None, description="Matches service or region, case-insensitive"),
+        store: UsageStore = Depends(get_store),
+    ):
         """The cleaned daily rows, filtered."""
         rows = store.rows()
         check_filters(rows, service, start, end)
         return [r.to_dict() for r in metrics.filter_rows(rows, service, start, end, q)]
 
-    @app.get("/api/dashboard")
-    def dashboard(service: str | None = None, start: date | None = None, end: date | None = None,
-                  q: str | None = None, store: UsageStore = Depends(get_store)):
+    @api.get("/api/dashboard")
+    def dashboard(
+        service: str | None = None,
+        start: date | None = None,
+        end: date | None = None,
+        q: str | None = None,
+        store: UsageStore = Depends(get_store),
+    ):
         """Headline numbers, per-service health and daily series for one filter selection."""
         rows = store.rows()
         check_filters(rows, service, start, end)
         return metrics.dashboard(rows, service, start, end, q)
 
-    @app.get("/")
+    @api.get("/")
     def index():
+        """The dashboard page."""
         return FileResponse(STATIC_DIR / "index.html")
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-    return app
+    api.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    return api
 
 
 app = create_app()

@@ -6,11 +6,18 @@ import time
 
 import pytest
 
+# pytest passes fixtures in by parameter name, so tests reuse the fixture names.
+# Test names say what they check.
+# pylint: disable=redefined-outer-name,missing-function-docstring
+
 pytest.importorskip("playwright")
+# pylint: disable=wrong-import-position  # imports must follow importorskip
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from app.main import app
+
+# pylint: enable=wrong-import-position
 
 
 @pytest.fixture(scope="module")

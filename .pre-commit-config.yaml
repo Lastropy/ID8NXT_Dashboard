@@ -1,0 +1,28 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.12.0
+    hooks:
+      - id: black
+
+  - repo: https://github.com/pylint-dev/pylint
+    rev: v4.2.0
+    hooks:
+      - id: pylint
+        additional_dependencies: [fastapi, uvicorn, pytest, httpx, playwright]
+
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        language: node
+        additional_dependencies: ["prettier@3.10.3"]
+        entry: prettier --write --print-width 100
+        files: ^static/
+        types_or: [javascript, css, html]

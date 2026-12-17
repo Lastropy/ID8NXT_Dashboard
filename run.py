@@ -31,11 +31,23 @@ def ensure_env(extras: str) -> None:
     if stamp.exists() and stamp.read_text() == digest:
         return
     print(f"Installing .[{extras}] ...", flush=True)
-    subprocess.check_call([str(PY), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-e", f"{ROOT}[{extras}]"])
+    subprocess.check_call(
+        [
+            str(PY),
+            "-m",
+            "pip",
+            "install",
+            "-q",
+            "--disable-pip-version-check",
+            "-e",
+            f"{ROOT}[{extras}]",
+        ]
+    )
     stamp.write_text(digest)
 
 
 def main() -> int:
+    """Run the command named on the command line."""
     if sys.version_info < (3, 10):
         sys.exit("Python 3.10 or newer is required.")
     command = sys.argv[1] if len(sys.argv) > 1 else ""
