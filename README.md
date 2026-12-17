@@ -8,8 +8,8 @@ A page for an operations lead with ten minutes: what is getting worse, how bad, 
 
 ```
 python run.py          # http://127.0.0.1:8000
-python run.py test     # 29 unit and API tests
-python run.py e2e      # 6 browser tests (installs Playwright and Chromium)
+python run.py test     # 33 unit and API tests
+python run.py e2e      # 7 browser tests (installs Playwright and Chromium)
 ```
 
 Python 3.10+. The first run creates `.venv` and installs the dependencies from `pyproject.toml`.
@@ -17,31 +17,35 @@ Python 3.10+. The first run creates `.venv` and installs the dependencies from `
 Contributors: `pip install -e ".[dev]" && pre-commit install`. Every commit is then formatted (black, prettier) and linted (pylint).
 
 ```
-app/      backend: data.py (clean) · store.py · rules.py · metrics.py · main.py (API)
-static/   page: index.html · app.js · chart.js · format.js · style.css
-tests/    unit and API tests; e2e/ has the browser tests
-data/     the raw dataset
-docs/     the brief, the plan, the design
+app/
+  main.py      the HTTP API (entry point)
+  models.py    Row, Note, CleanResult
+  ingest/      cleaning.py (fix the raw file), store.py (where data comes from)
+  health/      rules.py (is it getting worse?), metrics.py (the numbers shown)
+static/        index.html, css/style.css, js/ (app.js, chart.js, format.js)
+tests/         unit and API tests; e2e/ has the browser tests
+data/          the raw dataset
+docs/          the brief, the plan, the design
 ```
 
 ## What the page answers
 
-1. **Is anything getting worse?** Alert banner at the top.
-2. **How bad overall?** Error rate, spend and requests.
-3. **Where?** Error and p95 charts, and a table of services, worst first.
-4. **Can I trust it?** "Data notes" lists every fix made to the raw file.
+1. **Is anything getting worse?** The page opens with the answer as a sentence ("Search needs you."), then that service's evidence charts.
+2. **How bad overall?** Error rate, spend and requests for the last 7 days, against the 21 days before.
+3. **Where?** A table of services, worst first, and daily trends with the flagged services highlighted.
+4. **Can I trust it?** "About the data" lists every fix made to the raw file.
 
-KPIs and the table show the last 7 days, with the dates on the page. Hover a cell for the whole range. Filters (service, search, dates) are kept in the URL, so a view can be shared.
+Colour only ever means status (always with an icon and a word). The 7-day window shows its dates. Hover a table value for the whole range. Filters (service, search, dates) are kept in the URL, so a view can be shared.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A["service-usage.json"] --> B["data.py<br/>clean + notes"]
-    B --> C["JsonFileStore<br/>UsageStore"]
-    C --> D["metrics.py<br/>+ rules.py"]
+    A["service-usage.json"] --> B["ingest/cleaning.py<br/>clean + notes"]
+    B --> C["ingest/store.py<br/>UsageStore"]
+    C --> D["health/<br/>rules + metrics"]
     D --> E["FastAPI<br/>/api/*"]
-    E --> F["page<br/>app.js + chart.js"]
+    E --> F["page<br/>static/js"]
 ```
 
 ## Data issues and fixes
@@ -58,12 +62,13 @@ A conflicting row moves only if its traffic and region fit exactly one service t
 
 ## How "getting worse" is decided
 
-Each service is compared with its own normal: the last 7 days against the 21 days before. Rules live in `app/rules.py`.
+Each service is compared with its own normal: the last 7 days against the 21 days before. Rules live in `app/health/rules.py`.
 
 - **Weekday adjustment.** Each day is divided by its weekday's typical level, so quiet weekends don't look like drops or spikes.
 - **Per-service noise.** Normal is the baseline median. Noise is the median absolute deviation (MAD), scaled to a standard deviation.
 - **Two tests.** Flag only if the recent median is at least `z` sigma above normal and at least `min_ratio` times normal.
 - **Low traffic.** The error-rate rule skips services under 1,000 requests a day, where a few errors swing the rate.
+- **Silence.** A service with history but no data in the last 7 days is critical ("No data since …"), not hidden.
 
 | Rule | z | Flag at ratio | Critical at ratio |
 |---|---|---|---|
@@ -90,8 +95,8 @@ Errors: unknown service gives 404, start after end gives 400, a bad date gives 4
 
 ## Tests
 
-- **29 unit and API tests** (`python run.py test`): each cleaning rule, the exact fix list for the real file, weighted error rate, the rules (including "only search is flagged", alert numbers matching the table, and a custom rule), API errors, and the API running on a fake store.
-- **6 browser tests** (`python run.py e2e`): alert and table agree, the service filter and its button, the From/To error, no matches, and no sideways scroll on a phone. One of them caught a real race bug (a late response hid the error).
+- **33 unit and API tests** (`python run.py test`): each cleaning rule (including impossible values), the exact fix list for the real file, weighted error rate, the rules (only search is flagged, a silent service is critical, alert numbers match the table, a custom rule), API errors, and the API on a fake or empty store.
+- **7 browser tests** (`python run.py e2e`): the verdict, alert and table agree, the service filter and its button, the From/To error, no matches, search keeps spaces while typing, and no sideways scroll on a phone. One of them caught a real race bug (a late response hid the error).
 
 ## Decisions and caveats
 
@@ -107,8 +112,7 @@ More in [docs/DESIGN.md](docs/DESIGN.md): design principles, how to extend, and 
 
 ## Where I stopped
 
-- Phone layout is checked only for sideways scroll.
-- Few browser tests.
+- Few browser tests; no visual regression tests.
 - No auth.
 - Render redeploys are manual (the repo is linked by public URL, so Render needs no GitHub access).
 

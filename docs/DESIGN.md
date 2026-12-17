@@ -4,9 +4,9 @@
 
 | Principle | Where it shows up |
 |---|---|
-| Dependency inversion and injection | `UsageStore` Protocol in `app/store.py`. Endpoints get it through FastAPI `Depends`. Tests inject a fake store. |
-| Open/closed | `Rule` Protocol in `app/rules.py`. Add a rule and `assess()` doesn't change. A test passes a custom rule. |
-| Single responsibility | One module per concern: `data.py` cleans, `store.py` supplies, `rules.py` judges, `metrics.py` summarises, `main.py` serves HTTP. On the page, `app.js` handles state and rendering, `chart.js` draws. |
+| Dependency inversion and injection | `UsageStore` Protocol in `app/ingest/store.py`. Endpoints get it through FastAPI `Depends`. Tests inject a fake store. |
+| Open/closed | `Rule` Protocol in `app/health/rules.py`. Add a rule and `assess()` doesn't change. A test passes a custom rule. |
+| Single responsibility | Folders by responsibility, not by kind of code: `models.py` is the shared vocabulary, `ingest/` gets data in (cleaning, store), `health/` judges it (rules, metrics), `main.py` serves HTTP. On the page, `js/app.js` handles state and rendering, `js/chart.js` draws. |
 | Pure core, I/O at the edges | Cleaning, rules and metrics are plain functions over rows. File reading is in `JsonFileStore`. HTTP is in `main.py`. |
 | Checked automatically | pre-commit runs black, prettier and pylint (10/10) on every commit; 29 unit/API and 6 browser tests. |
 
@@ -14,9 +14,9 @@
 
 ## How to extend
 
-- **New data source:** write a class with `rows()` and `notes()` (see `UsageStore`) and pass it to `create_app()`. Touch `app/store.py`.
-- **New alert:** add a `ZScoreRule` subclass (or any `Rule`) to `DEFAULT_RULES` in `app/rules.py`. For a new metric, add how to show it to `SHOWN` in `app/metrics.py`.
-- **New endpoint:** add a route that takes `store: UsageStore = Depends(get_store)`. Touch `app/main.py`, and `app/metrics.py` if it needs a new calculation.
+- **New data source:** write a class with `rows()` and `notes()` (see `UsageStore`) and pass it to `create_app()`. Touch `app/ingest/store.py`.
+- **New alert:** add a `ZScoreRule` subclass (or any `Rule`) to `DEFAULT_RULES` in `app/health/rules.py`. For a new metric, add how to show it to `SHOWN` in `app/health/metrics.py`.
+- **New endpoint:** add a route that takes `store: UsageStore = Depends(get_store)`. Touch `app/main.py`, and `app/health/metrics.py` if it needs a new calculation.
 
 ## At scale (tons of logs, tons of services)
 

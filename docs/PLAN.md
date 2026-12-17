@@ -38,3 +38,8 @@ An ops lead with ten minutes. The page answers, top to bottom:
 - **Front-end audit:** keyboard-friendly service buttons, a wake-up note for the free server, a clear empty state, dated 7-day labels, chart code in its own module, a phone-width test.
 - **Quality gates:** black, prettier and pylint run before every commit.
 - **Tidy root:** docs moved to `docs/`; the app is live on Render.
+
+## Round 4 (code and design review)
+- **Review fixes:** impossible values are rejected, a silent service is critical, an empty store no longer errors, a half-built `.venv` repairs itself, and three front-end bugs are fixed.
+- **Folders by responsibility:** `models.py`, `ingest/`, `health/`; `static/css`, `static/js`.
+- **Triage-sheet design:** the page opens with a one-sentence verdict and that service's evidence. No card grid, colour only for status, one legible typeface, phone-friendly table.
