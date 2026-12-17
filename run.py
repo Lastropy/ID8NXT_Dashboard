@@ -4,8 +4,8 @@
     python run.py test     # same setup, then run the test suite
     python run.py e2e      # also install Playwright + Chromium, then run the browser test
 
-It creates a local virtualenv in .venv and installs requirements.txt into it,
-reinstalling only when a requirements file changes.
+It creates a local virtualenv in .venv and installs the project into it from
+pyproject.toml (`pip install -e ".[test]"`), reinstalling only when that file changes.
 """
 
 import hashlib
@@ -17,22 +17,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / ".venv"
-REQS = ROOT / "requirements.txt"
-REQS_E2E = ROOT / "requirements-e2e.txt"
+PYPROJECT = ROOT / "pyproject.toml"
 PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
-def ensure_env(reqs: Path) -> None:
-    """Install `reqs` into .venv unless its hash stamp is current."""
+def ensure_env(extras: str) -> None:
+    """Install the project with `extras` into .venv unless its hash stamp is current."""
     if not PY.exists():
         print("Creating .venv ...", flush=True)
         venv.create(VENV, with_pip=True)
-    stamp = VENV / f".{reqs.stem}.sha256"
-    digest = hashlib.sha256(reqs.read_bytes()).hexdigest()
+    stamp = VENV / f".install-{extras.replace(',', '-')}.sha256"
+    digest = hashlib.sha256(PYPROJECT.read_bytes()).hexdigest()
     if stamp.exists() and stamp.read_text() == digest:
         return
-    print(f"Installing {reqs.name} ...", flush=True)
-    subprocess.check_call([str(PY), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(reqs)])
+    print(f"Installing .[{extras}] ...", flush=True)
+    subprocess.check_call([str(PY), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-e", f"{ROOT}[{extras}]"])
     stamp.write_text(digest)
 
 
@@ -40,7 +39,7 @@ def main() -> int:
     if sys.version_info < (3, 10):
         sys.exit("Python 3.10 or newer is required.")
     command = sys.argv[1] if len(sys.argv) > 1 else ""
-    ensure_env(REQS_E2E if command == "e2e" else REQS)
+    ensure_env("test,e2e" if command == "e2e" else "test")
     os.chdir(ROOT)
     if command == "test":
         return subprocess.call([str(PY), "-m", "pytest", "-q", *sys.argv[2:]])
