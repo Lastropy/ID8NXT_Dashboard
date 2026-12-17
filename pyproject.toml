@@ -23,5 +23,9 @@ pythonpath = ["."]
 [tool.black]
 line-length = 100
 
+[tool.pylint.main]
+# Lets pylint import `app` even when a commit only touches test files.
+init-hook = "import sys; sys.path.insert(0, '.')"
+
 [tool.pylint.format]
 max-line-length = 100
