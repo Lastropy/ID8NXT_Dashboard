@@ -83,7 +83,6 @@ button:hover { border-color: var(--text-2); }
 .plot .grid line { stroke: var(--grid); stroke-width: 1; }
 .plot .axis text { fill: var(--text-2); font-size: 11px; }
 .plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.plot .line.dim { opacity: 0.18; }
 .plot .recent { fill: var(--recent); }
 .plot .recent-label { fill: var(--text-2); font-size: 10px; }
 .plot .cross { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 2 3; }

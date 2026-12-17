@@ -1,19 +1,6 @@
-"""Load the raw usage file and turn it into rows the dashboard can trust.
+"""Load the raw usage file and fix its rough edges.
 
-Every change made to the data is recorded as a `Note`, so the page can show the
-operations lead exactly what was fixed and why. Nothing is changed silently.
-
-Rules, in the order they run:
-  1. Service names are trimmed and lower-cased ("Payments-API" -> "payments-api").
-  2. Exact duplicate rows are dropped.
-  3. If two different rows claim the same (date, service), the one that does not
-     look like that service is investigated. If its traffic and region match a
-     service that has *no* row that day, it is reassigned there; otherwise it is
-     dropped.
-  4. Negative costs are treated as a sign error and flipped.
-  5. Missing / invalid p95 latency stays missing (None). It is excluded from
-     latency stats but the row still counts for requests, errors and cost.
-  6. Any (date, service) still missing after cleaning is reported as a gap.
+Every fix is recorded as a Note, so the page can show what changed and why.
 """
 
 from __future__ import annotations
@@ -26,15 +13,14 @@ from pathlib import Path
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "service-usage.json"
 
-# A row "fits" a service if its request volume is within this factor of the
-# service's median daily requests.
-OUTLIER_FACTOR = 3.0
-REASSIGN_FIT_FACTOR = 1.5
+# A row looks like a service if its requests are within this factor of the service's median.
+FITS_OWN_SERVICE = 3.0
+FITS_OTHER_SERVICE = 1.5
 
 
 @dataclass
 class Row:
-    date: str  # ISO yyyy-mm-dd
+    date: str
     service: str
     region: str
     requests: int
@@ -48,7 +34,7 @@ class Row:
 
 @dataclass
 class Note:
-    kind: str  # renamed | duplicate | reassigned | dropped | negative_cost | missing_value | missing_day | invalid
+    kind: str  # duplicate | renamed | reassigned | dropped | negative_cost | missing_value | missing_day | invalid
     date: str | None
     service: str | None
     detail: str
@@ -63,147 +49,118 @@ class CleanResult:
     notes: list[Note]
 
 
-def load_raw(path: Path = DATA_FILE) -> list[dict]:
+def load_clean(path: Path = DATA_FILE) -> CleanResult:
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
-
-
-def _num(value) -> float | None:
-    """Return value as a float if it is a real number, else None (bools are not numbers)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def _fits(requests: float, median: float, factor: float) -> bool:
-    return median > 0 and median / factor <= requests <= median * factor
+        return clean(json.load(f))
 
 
 def clean(raw: list[dict]) -> CleanResult:
     notes: list[Note] = []
-    parsed: list[tuple[Row, str]] = []  # (row, original service label)
+    rows, labels = _parse(raw, notes)
+    rows, labels = _drop_duplicates(rows, labels, notes)
+    rows, labels = _resolve_collisions(rows, labels, notes)
 
-    # --- parse + validate each record ---------------------------------------
+    for row, label in zip(rows, labels):
+        if label != row.service and label.lower() == row.service:
+            notes.append(Note("renamed", row.date, row.service, f'"{label}" renamed to "{row.service}".'))
+        if row.cost_usd < 0:
+            notes.append(Note("negative_cost", row.date, row.service,
+                              f"Cost was {row.cost_usd:.2f}; treated as a sign error."))
+            row.cost_usd = -row.cost_usd
+        if row.p95_ms is None:
+            notes.append(Note("missing_value", row.date, row.service, "p95 missing; left out of latency stats."))
+
+    notes += _gaps(rows)
+    order = sorted(range(len(rows)), key=lambda i: (rows[i].date, rows[i].service))
+    notes.sort(key=lambda n: (n.date or "", n.service or "", n.kind))
+    return CleanResult([rows[i] for i in order], notes)
+
+
+def _number(value) -> float | None:
+    return None if isinstance(value, bool) or not isinstance(value, (int, float)) else float(value)
+
+
+def _parse(raw, notes):
+    """Return rows plus each row's original service label. Unusable records are dropped."""
+    rows, labels = [], []
     for i, rec in enumerate(raw):
         label = str(rec.get("service", "")).strip()
-        service = label.lower()
-        day = str(rec.get("date", "")).strip()
-        requests, errors = _num(rec.get("requests")), _num(rec.get("errors"))
+        day = str(rec.get("date", ""))
+        requests, errors, cost = (_number(rec.get(k)) for k in ("requests", "errors", "cost_usd"))
         try:
             date.fromisoformat(day)
         except ValueError:
-            notes.append(Note("invalid", None, service or None, f"Record #{i} has an unreadable date {day!r}; dropped."))
+            day = None
+        if not (day and label and requests is not None and errors is not None and cost is not None):
+            notes.append(Note("invalid", day, label.lower() or None, f"Record #{i} is missing a required field; dropped."))
             continue
-        if not service or requests is None or errors is None or requests < 0 or errors < 0:
-            notes.append(Note("invalid", day, service or None, f"Record #{i} is missing service, requests or errors; dropped."))
-            continue
+        rows.append(Row(day, label.lower(), str(rec.get("region", "")), int(requests), int(errors),
+                        _number(rec.get("p95_ms")), cost))
+        labels.append(label)
+    return rows, labels
 
-        p95 = _num(rec.get("p95_ms"))
-        if p95 is not None and p95 < 0:
-            p95 = None
 
-        cost = _num(rec.get("cost_usd"))
-        if cost is None:
-            notes.append(Note("missing_value", day, service, "Cost missing; counted as $0."))
-            cost = 0.0
-
-        row = Row(day, service, str(rec.get("region", "")).strip(), int(requests), int(errors), p95, round(cost, 2))
-        parsed.append((row, label))
-
-    # --- drop exact duplicates ----------------------------------------------
-    seen: set[tuple] = set()
-    unique: list[tuple[Row, str]] = []
-    for row, label in parsed:
+def _drop_duplicates(rows, labels, notes):
+    seen, kept_rows, kept_labels = set(), [], []
+    for row, label in zip(rows, labels):
         key = tuple(row.to_dict().values())
         if key in seen:
-            notes.append(Note("duplicate", row.date, row.service, "Exact duplicate row; dropped the copy."))
+            notes.append(Note("duplicate", row.date, row.service, "Exact duplicate; dropped the copy."))
             continue
         seen.add(key)
-        unique.append((row, label))
+        kept_rows.append(row)
+        kept_labels.append(label)
+    return kept_rows, kept_labels
 
-    # --- per-service profile, used to judge which rows look wrong -----------
+
+def _resolve_collisions(rows, labels, notes):
+    """When two different rows claim the same (date, service), keep the one that fits the
+    service. Move the other to the one service it fits that has no row that day, else drop it."""
     by_service: dict[str, list[Row]] = {}
-    for row, _ in unique:
-        by_service.setdefault(row.service, []).append(row)
-    median_requests = {s: statistics.median(r.requests for r in rows) for s, rows in by_service.items()}
-    usual_region = {s: statistics.mode(r.region for r in rows) for s, rows in by_service.items()}
-    all_dates = sorted({row.date for row, _ in unique})
-    services = sorted(by_service)
+    for r in rows:
+        by_service.setdefault(r.service, []).append(r)
+    median = {s: statistics.median(r.requests for r in rs) for s, rs in by_service.items()}
+    region = {s: statistics.mode(r.region for r in rs) for s, rs in by_service.items()}
 
-    # --- resolve (date, service) collisions ----------------------------------
-    slots: dict[tuple[str, str], list[tuple[Row, str]]] = {}
-    for row, label in unique:
-        slots.setdefault((row.date, row.service), []).append((row, label))
-    occupied = {k for k in slots}
+    slots: dict[tuple[str, str], list[int]] = {}
+    for i, r in enumerate(rows):
+        slots.setdefault((r.date, r.service), []).append(i)
+    taken = set(slots)
 
-    kept: list[Row] = []
-    for (day, service), entries in slots.items():
-        if len(entries) == 1:
-            kept.append(entries[0][0])
-            continue
-        # Keep the entry that best fits this service; investigate the others.
-        med = median_requests[service]
-        entries.sort(key=lambda e: abs(e[0].requests - med))
-        kept.append(entries[0][0])
-        for row, label in entries[1:]:
-            target = _find_owner(row, day, services, occupied, median_requests, usual_region)
-            if target:
-                notes.append(Note(
-                    "reassigned", day, target,
-                    f'Row labelled "{label}" has {target}\'s traffic profile '
-                    f"({row.requests:,} requests vs {service} median {med:,.0f}; {target} median "
-                    f"{median_requests[target]:,.0f}) and {target} had no row that day. Counted as {target}.",
-                ))
-                row.service = target
-                occupied.add((day, target))
-                kept.append(row)
+    dropped = set()
+    for (day, service), idx in slots.items():
+        idx.sort(key=lambda i: abs(rows[i].requests - median[service]))  # best fit first
+        for i in idx[1:]:
+            row, label = rows[i], labels[i]
+            owner = _owner(row, day, median, region, taken)
+            if owner:
+                notes.append(Note("reassigned", day, owner,
+                                  f'Row labelled "{label}" has {owner}\'s numbers ({row.requests:,} requests; '
+                                  f"{service} usually ~{median[service]:,.0f}, {owner} ~{median[owner]:,.0f}) "
+                                  f"and {owner} had no row that day."))
+                row.service = owner
+                labels[i] = owner
+                taken.add((day, owner))
             else:
-                notes.append(Note("dropped", day, service,
-                                  f'Second, conflicting row labelled "{label}" ({row.requests:,} requests); dropped.'))
-
-    # --- note case-only renames for rows that kept their name ----------------
-    for row, label in unique:
-        if label != row.service and label.lower() == row.service:
-            notes.append(Note("renamed", row.date, row.service, f'Service name "{label}" normalised to "{row.service}".'))
-
-    # --- value fixes -----------------------------------------------------------
-    for row in kept:
-        if row.cost_usd < 0:
-            notes.append(Note("negative_cost", row.date, row.service,
-                              f"Cost was {row.cost_usd:.2f}; treated as a sign error and used {abs(row.cost_usd):.2f}."))
-            row.cost_usd = abs(row.cost_usd)
-        if row.p95_ms is None:
-            notes.append(Note("missing_value", row.date, row.service,
-                              "p95 latency missing; day excluded from latency stats only."))
-        if row.errors > row.requests:
-            notes.append(Note("invalid", row.date, row.service,
-                              f"More errors ({row.errors}) than requests ({row.requests}); errors capped at requests."))
-            row.errors = row.requests
-
-    # --- report gaps that remain -------------------------------------------------
-    final_slots = {(r.date, r.service) for r in kept}
-    for s in services:
-        for d in all_dates:
-            if (d, s) not in final_slots:
-                notes.append(Note("missing_day", d, s, "No data for this day."))
-
-    kept.sort(key=lambda r: (r.date, r.service))
-    notes.sort(key=lambda n: (n.date or "", n.service or "", n.kind))
-    return CleanResult(kept, notes)
+                notes.append(Note("dropped", day, service, f'Conflicting row labelled "{label}"; dropped.'))
+                dropped.add(i)
+    keep = [i for i in range(len(rows)) if i not in dropped]
+    return [rows[i] for i in keep], [labels[i] for i in keep]
 
 
-def _find_owner(row, day, services, occupied, median_requests, usual_region) -> str | None:
-    """Find the one service that is missing this day and whose profile this row matches."""
-    if _fits(row.requests, median_requests[row.service], OUTLIER_FACTOR):
-        return None  # looks like its own service; it's a true conflict, not a mislabel
-    candidates = [
-        s for s in services
-        if (day, s) not in occupied
-        and usual_region[s] == row.region
-        and _fits(row.requests, median_requests[s], REASSIGN_FIT_FACTOR)
-    ]
+def _owner(row, day, median, region, taken) -> str | None:
+    def fits(service, factor):
+        return median[service] / factor <= row.requests <= median[service] * factor
+
+    if fits(row.service, FITS_OWN_SERVICE):
+        return None  # plausibly its own service: a real conflict, not a mislabel
+    candidates = [s for s in median
+                  if (day, s) not in taken and region[s] == row.region and fits(s, FITS_OTHER_SERVICE)]
     return candidates[0] if len(candidates) == 1 else None
 
 
-def load_clean(path: Path = DATA_FILE) -> CleanResult:
-    return clean(load_raw(path))
+def _gaps(rows) -> list[Note]:
+    have = {(r.date, r.service) for r in rows}
+    days, services = sorted({r.date for r in rows}), sorted({r.service for r in rows})
+    return [Note("missing_day", d, s, "No data for this day.")
+            for s in services for d in days if (d, s) not in have]
