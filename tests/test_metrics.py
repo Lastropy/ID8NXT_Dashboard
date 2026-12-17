@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 
 from app.data import Row, load_clean
-from app.metrics import assess, dashboard, error_rate, filter_rows, median_p95
+from app.metrics import SHOWN, assess, dashboard, error_rate, filter_rows, median_p95
 
 # pylint: disable=missing-function-docstring  # test names say what they check
 
@@ -82,16 +82,14 @@ def test_custom_rule_is_used():
 
         def check(self, _rows, _base_start, _recent_start):
             return {
-                "metric": "custom",
-                "ratio": 2.0,
+                "metric": "error_rate",
                 "severity": "warning",
                 "since": None,
-                "message": "custom",
             }
 
     health = assess(series(28), date(2026, 10, 28), rules=[AlwaysFlag()])
     assert health["status"] == "warning"
-    assert [s["metric"] for s in health["signals"]] == ["custom"]
+    assert [s["metric"] for s in health["signals"]] == ["error_rate"]
 
 
 def test_short_history_is_unknown_not_ok():
@@ -108,6 +106,15 @@ def test_real_data_flags_search_and_only_search():
     assert metrics["p95_ms"]["since"] == "2026-10-21"
     # The service list puts the problem first.
     assert result["services"][0]["service"] == "search"
+
+
+def test_alert_numbers_match_the_table():
+    result = dashboard(load_clean().rows, None, None, None, None)
+    for item in result["attention"]:
+        health = next(p["health"] for p in result["services"] if p["service"] == item["service"])
+        for signal in item["signals"]:
+            key = SHOWN[signal["metric"]][1]
+            assert signal["ratio"] == round(health["recent"][key] / health["baseline"][key], 2)
 
 
 def test_alert_uses_history_before_a_short_date_range():

@@ -1,6 +1,7 @@
 """Alert rules. Each looks at one signal and returns a signal dict, or None when all is well.
 
-To watch a new signal, add a rule here; `assess` doesn't change.
+A signal has `metric`, `severity` and `since`. The numbers shown come from `assess`, so the alert
+and the table always agree. To watch a new signal, add a rule here and its label in `metrics.py`.
 
 The built-in rules compare each service with its own normal, one value per day:
 - Weekday adjustment: a weekday's factor is its median in the baseline divided by the median
@@ -45,10 +46,6 @@ class ZScoreRule(ABC):
     def value(self, day: list[Row]) -> float | None:
         """This metric for one day's rows, or None if the day has no value."""
 
-    @abstractmethod
-    def message(self, now: float, before: float, ratio: float) -> str:
-        """The alert text."""
-
     def _daily_values(self, rows: list[Row]) -> dict[str, float]:
         by_day: dict[str, list[Row]] = {}
         for r in rows:
@@ -77,14 +74,13 @@ class ZScoreRule(ABC):
         if not m or now < line:
             return None
 
-        ratio = round(now / m, 2)
-        severity = "critical" if self.critical_ratio and ratio >= self.critical_ratio else "warning"
+        severity = (
+            "critical" if self.critical_ratio and now / m >= self.critical_ratio else "warning"
+        )
         return {
             "metric": self.metric,
-            "ratio": ratio,
             "severity": severity,
             "since": _run_start(adjusted, line),
-            "message": self.message(now, m, ratio),
         }
 
 
@@ -121,9 +117,6 @@ class ErrorRate(ZScoreRule):
         requests = sum(r.requests for r in day)
         return 100 * sum(r.errors for r in day) / requests if requests else None
 
-    def message(self, now, before, ratio):
-        return f"Error rate {now:.2f}% vs {before:.2f}% before ({ratio:.1f}x)"
-
     def check(self, rows, base_start, recent_start):
         recent = [r for r in rows if r.date >= recent_start]
         if sum(r.requests for r in recent) < self.min_requests_per_day * len(
@@ -145,9 +138,6 @@ class Latency(ZScoreRule):
         values = [r.p95_ms for r in day if r.p95_ms is not None]
         return statistics.median(values) if values else None
 
-    def message(self, now, before, ratio):
-        return f"p95 {now:.0f} ms vs {before:.0f} ms before ({ratio:.1f}x)"
-
 
 @dataclass(frozen=True)
 class Spend(ZScoreRule):
@@ -157,9 +147,6 @@ class Spend(ZScoreRule):
 
     def value(self, day):
         return sum(r.cost_usd for r in day)
-
-    def message(self, now, before, ratio):
-        return f"Spend ${now:.0f}/day vs ${before:.0f}/day before ({ratio:.1f}x)"
 
 
 DEFAULT_RULES: tuple[Rule, ...] = (ErrorRate(), Latency(), Spend())

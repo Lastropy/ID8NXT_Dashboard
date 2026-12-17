@@ -15,6 +15,13 @@ from .rules import DEFAULT_RULES, Rule
 
 RECENT_DAYS, BASELINE_DAYS = 7, 21  # "getting worse" = last 7 days vs the 21 before
 
+# Rule metric -> label, the `_summary` key to show, and how to print it.
+SHOWN = {
+    "error_rate": ("Error rate", "error_rate_pct", "{:.2f}%"),
+    "p95_ms": ("p95", "p95_ms_median", "{:.0f} ms"),
+    "cost": ("Spend", "cost_per_day", "${:.0f}/day"),
+}
+
 
 def filter_rows(
     rows: list[Row],
@@ -73,6 +80,16 @@ def _summary(rows):
     }
 
 
+def _describe(signal: dict, recent: dict, baseline: dict) -> dict:
+    """Add ratio and message, from the same plain numbers the table shows.
+    Rules decide on weekday-adjusted values; those never reach the page."""
+    label, key, fmt = SHOWN[signal["metric"]]
+    now, before = recent[key], baseline[key]
+    ratio = round(now / before, 2)
+    message = f"{label} {fmt.format(now)} vs {fmt.format(before)} before ({ratio:.1f}x)"
+    return {**signal, "ratio": ratio, "message": message}
+
+
 def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) -> dict:
     """Is this service getting worse? `rows` = full history of one service (or a group)."""
     recent_start = as_of - timedelta(days=RECENT_DAYS - 1)
@@ -89,7 +106,7 @@ def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) 
     checks = (
         rule.check(history, base_start.isoformat(), recent_start.isoformat()) for rule in rules
     )
-    result["signals"] = [s for s in checks if s]
+    result["signals"] = [_describe(s, result["recent"], result["baseline"]) for s in checks if s]
     if result["signals"]:
         severities = {s["severity"] for s in result["signals"]}
         result["status"] = "critical" if "critical" in severities else "warning"
