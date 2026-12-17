@@ -1,0 +1,37 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_meta_lists_services_and_data_notes():
+    body = client.get("/api/meta").json()
+    assert len(body["services"]) == 8
+    assert "Payments-API" not in body["services"]
+    assert body["date_min"] == "2026-10-01" and body["date_max"] == "2026-10-30"
+    assert any(n["kind"] == "reassigned" for n in body["data_notes"])
+
+
+def test_usage_filters_by_service_and_date():
+    rows = client.get("/api/usage", params={"service": "ledger", "start": "2026-10-10", "end": "2026-10-12"}).json()
+    assert [r["date"] for r in rows] == ["2026-10-10", "2026-10-11", "2026-10-12"]
+    assert {r["service"] for r in rows} == {"ledger"}
+
+
+def test_dashboard_for_one_service():
+    body = client.get("/api/dashboard", params={"service": "search"}).json()
+    assert [s["service"] for s in body["services"]] == ["search"]
+    assert list(body["daily"]) == ["search"]
+    assert body["trend"]["status"] == "critical"
+
+
+def test_bad_inputs_get_clear_errors():
+    assert client.get("/api/dashboard", params={"service": "nope"}).status_code == 404
+    assert client.get("/api/dashboard", params={"start": "2026-10-20", "end": "2026-10-01"}).status_code == 400
+    assert client.get("/api/dashboard", params={"start": "yesterday"}).status_code == 422
+
+
+def test_page_is_served():
+    resp = client.get("/")
+    assert resp.status_code == 200 and "<html" in resp.text.lower()
