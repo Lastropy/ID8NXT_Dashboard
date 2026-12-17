@@ -7,6 +7,7 @@ A page for an operations lead with ten minutes: what is getting worse, how bad, 
 ```
 python run.py          # http://127.0.0.1:8000
 python run.py test     # pytest
+python run.py e2e      # browser test (installs Playwright and Chromium)
 ```
 
 Needs Python 3.10+. The first run creates `.venv` and installs `requirements.txt`.
@@ -14,8 +15,8 @@ Needs Python 3.10+. The first run creates `.venv` and installs `requirements.txt
 ## What the page answers
 
 1. **Is anything getting worse?** Alert banner at the top.
-2. **How bad overall?** Three numbers: error rate, spend, requests.
-3. **Where?** Error and p95 charts, plus a table of services, worst first.
+2. **How bad overall?** Three numbers: error rate and spend for the last 7 days (against the 21 days before), and requests for the selected range.
+3. **Where?** Error and p95 charts, plus a table of services, worst first. The table shows last-7-day values; hover a cell for the whole-range figure.
 4. **Can I trust it?** "Data notes" lists every fix made to the raw file.
 
 Filters: service, search (service or region), date range. They are kept in the URL, so a view can be shared.
@@ -66,7 +67,7 @@ Errors: unknown service gives 404, start after end gives 400, a bad date gives 4
 - alert detection, including "only search is flagged"
 - API errors 404 / 400 / 422
 
-The front end is not covered by automated tests. I checked it by hand in a browser.
+One Playwright smoke test (`python run.py e2e`) loads the page, checks the search alert and table order, the service filter, and the From/To error. It is skipped by `python run.py test`.
 
 ## Decisions and caveats
 
@@ -80,7 +81,7 @@ The thresholds are hand-picked for this dataset. With more history I'd learn a p
 
 ## Where I stopped
 
-- Not done: layout not checked on phones, no automated front-end tests, no auth.
+- Not done: layout not checked on phones, only one browser smoke test, no auth.
 
 ## How it was built
 
