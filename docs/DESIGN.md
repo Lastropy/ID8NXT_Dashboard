@@ -8,7 +8,7 @@
 | Open/closed | `Rule` Protocol in `app/health/rules.py`. Add a rule and `assess()` doesn't change. A test passes a custom rule. |
 | Single responsibility | Folders by responsibility, not by kind of code: `models.py` is the shared vocabulary, `ingest/` gets data in (cleaning, store), `health/` judges it (rules, metrics), `main.py` serves HTTP. On the page, `js/app.js` handles state and rendering, `js/chart.js` draws. |
 | Pure core, I/O at the edges | Cleaning, rules and metrics are plain functions over rows. File reading is in `JsonFileStore`. HTTP is in `main.py`. |
-| Checked automatically | pre-commit runs black, prettier and pylint (10/10) on every commit; 29 unit/API and 6 browser tests. |
+| Checked automatically | pre-commit runs black, prettier and pylint (10/10) on every commit; 33 unit/API and 7 browser tests. |
 
 **Not abstracted on purpose:** the cleaning steps are plain functions, not a plugin chain, and the front end is vanilla JS with no framework. This is an hour-sized task, and plain code is easier to read. The seams are where a second implementation is likely: the data source and the alert rules.
 

@@ -8,7 +8,7 @@ A page for an operations lead with ten minutes: what is getting worse, how bad, 
 
 ```
 python run.py          # http://127.0.0.1:8000
-python run.py test     # 33 unit and API tests
+python run.py test     # 33 unit and API tests (browser tests show as skipped)
 python run.py e2e      # 7 browser tests (installs Playwright and Chromium)
 ```
 
