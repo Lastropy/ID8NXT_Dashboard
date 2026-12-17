@@ -25,3 +25,10 @@ An ops lead with ten minutes. The page answers, top to bottom:
 - Negative cost → sign flipped, and shown to the user.
 - Missing p95 → left out of latency stats, never treated as 0.
 - Alerts use full history, so short date ranges still get them.
+
+## Round 2 (after review)
+- **Last-7-day view:** KPIs and table show the last 7 days (whole range on hover). That is what an ops lead acts on.
+- **Browser test:** it caught a real race bug, where a late response hid the From/To error. Fixed.
+- **`UsageStore` seam:** the API reads data through an interface, so a database can replace the file. Tests use a fake store.
+- **Pluggable, weekday-aware rules:** fixed thresholds missed quiet weekends and noisy services. Each rule now compares a service with its own normal, and adding a rule doesn't touch `assess()`.
+- **pyproject + Render:** one place for dependencies, and a `render.yaml` for a live demo.
