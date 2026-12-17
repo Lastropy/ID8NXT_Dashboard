@@ -8,8 +8,8 @@ A page for an operations lead with ten minutes: what is getting worse, how bad, 
 
 ```
 python run.py          # http://127.0.0.1:8000
-python run.py test     # 28 unit and API tests
-python run.py e2e      # 3 browser tests (installs Playwright and Chromium)
+python run.py test     # 29 unit and API tests
+python run.py e2e      # 6 browser tests (installs Playwright and Chromium)
 ```
 
 Python 3.10+. The first run creates `.venv` and installs the dependencies from `pyproject.toml`.
@@ -23,7 +23,7 @@ Contributors: `pip install -e ".[dev]" && pre-commit install`. The hooks then fo
 3. **Where?** Error and p95 charts, and a table of services, worst first.
 4. **Can I trust it?** "Data notes" lists every fix made to the raw file.
 
-KPIs and the table show the last 7 days. Hover a cell for the whole range. Filters (service, search, dates) are kept in the URL, so a view can be shared.
+KPIs and the table show the last 7 days, with the dates on the page. Hover a cell for the whole range. Filters (service, search, dates) are kept in the URL, so a view can be shared.
 
 ## How it works
 
@@ -67,8 +67,8 @@ Each service is compared with its own normal: the last 7 days against the 21 day
 
 **Result on this data:** only **search** is flagged, critical.
 
-- p95 worse since Oct 21: about 253 to 1,114 ms (4.4x).
-- Error rate worse since Oct 23: about 0.62% to 2.23% (3.6x).
+- p95 worse since Oct 21: about 253 to 1,102 ms (4.4x).
+- Error rate worse since Oct 23: about 0.68% to 2.69% (4.0x).
 
 ## API
 
@@ -82,8 +82,8 @@ Errors: unknown service gives 404, start after end gives 400, a bad date gives 4
 
 ## Tests
 
-- **28 unit and API tests** (`python run.py test`): each cleaning rule, the exact fix list for the real file, weighted error rate, the rules (including "only search is flagged" and a custom rule), API errors, and the API running on a fake store.
-- **3 browser tests** (`python run.py e2e`): alert and table order, the service filter, the From/To error. One of them caught a real race bug (a late response hid the error).
+- **29 unit and API tests** (`python run.py test`): each cleaning rule, the exact fix list for the real file, weighted error rate, the rules (including "only search is flagged", alert numbers matching the table, and a custom rule), API errors, and the API running on a fake store.
+- **6 browser tests** (`python run.py e2e`): alert and table agree, the service filter and its button, the From/To error, no matches, and no sideways scroll on a phone. One of them caught a real race bug (a late response hid the error).
 
 ## Decisions and caveats
 
@@ -99,8 +99,8 @@ More in [DESIGN.md](DESIGN.md): design principles, how to extend, and what chang
 
 ## Where I stopped
 
-- Layout not checked on phones.
-- Only 3 browser tests.
+- Phone layout is checked only for sideways scroll.
+- Few browser tests.
 - No auth.
 
 ## How it was built

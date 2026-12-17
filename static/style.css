@@ -85,6 +85,9 @@ h2 {
 .sub {
   margin: 2px 0 0;
 }
+#window-note {
+  margin: 4px 0 0;
+}
 
 .card {
   background: var(--surface);
@@ -132,6 +135,27 @@ button.ghost {
 button:hover {
   border-color: var(--text-2);
 }
+/* a service name in the table: looks like text, works like a button */
+button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 0;
+  text-decoration: underline dotted var(--text-2);
+  text-underline-offset: 3px;
+}
+button.link:hover {
+  text-decoration-style: solid;
+}
+
+.notice {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+}
 
 /* attention banner */
 .attention {
@@ -164,6 +188,10 @@ button:hover {
 }
 .alert.ok {
   --status: var(--good);
+}
+.alert.empty-state {
+  --status: var(--text-2);
+  align-items: center;
 }
 .badge {
   display: inline-flex;
@@ -202,12 +230,13 @@ button:hover {
 
 /* KPI tiles */
 .kpis {
+  margin-top: 16px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 16px;
 }
 .kpi {
-  margin-top: 16px;
+  margin-top: 0;
 }
 .kpi .label {
   color: var(--text-2);
@@ -364,7 +393,7 @@ th.num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-tbody tr {
+tbody tr[data-service] {
   cursor: pointer;
 }
 tbody tr:hover {
@@ -417,7 +446,7 @@ tbody tr.selected {
   padding: 6px 0;
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: 120px 110px 1fr;
+  grid-template-columns: 120px 160px 1fr;
   gap: 10px;
 }
 .notes .kind {
@@ -431,6 +460,12 @@ tbody tr.selected {
 }
 
 @media (max-width: 640px) {
+  .alert {
+    flex-wrap: wrap;
+  }
+  .alert .body {
+    flex-basis: 100%;
+  }
   .charts {
     grid-template-columns: 1fr;
   }

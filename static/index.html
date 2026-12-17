@@ -32,6 +32,9 @@
       </form>
 
       <p class="error" id="error" hidden></p>
+      <p class="notice" id="wake" role="status" hidden>
+        Waking up the free server, this can take about 30 s…
+      </p>
 
       <section id="attention" class="attention" aria-live="polite"></section>
 
@@ -59,10 +62,9 @@
       <section class="card">
         <h2>
           Services
-          <span class="hint"
-            >worst first · click a row to focus it · hover a value for the whole range</span
-          >
+          <span class="hint">worst first · select a service to see only it</span>
         </h2>
+        <p class="hint" id="window-note"></p>
         <div class="table-wrap">
           <table id="services">
             <thead>
@@ -97,6 +99,6 @@
       </section>
     </main>
     <div class="tooltip" id="tooltip" hidden></div>
-    <script src="/static/app.js"></script>
+    <script type="module" src="/static/app.js"></script>
   </body>
 </html>

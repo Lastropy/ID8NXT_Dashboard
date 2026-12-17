@@ -1,5 +1,6 @@
 """Browser smoke test. Run with `python run.py e2e`; skipped when Playwright is missing."""
 
+import re
 import socket
 import threading
 import time
@@ -58,6 +59,11 @@ def page(browser, base_url):
 def test_loads_cleanly_and_flags_search(page):
     expect(page.locator(".alert", has_text="search").filter(has_text="Critical")).to_be_visible()
     expect(page.locator("#services tbody tr").first).to_have_attribute("data-service", "search")
+    # The alert and the table must show the same error rate.
+    cell = page.locator("#services tbody tr[data-service=search] td").nth(3).inner_text()
+    expect(page.locator(".alert li", has_text="Error rate")).to_contain_text(
+        f"Error rate {cell} vs"
+    )
     assert page.errors == []
 
 
@@ -71,3 +77,26 @@ def test_from_after_to_shows_error(page):
     page.fill("#f-end", "2026-10-10")
     page.fill("#f-start", "2026-10-20")
     expect(page.locator("#error")).to_be_visible()
+
+
+def test_service_button_filters_and_toggles(page):
+    page.get_by_role("button", name="Show only ledger").click()
+    expect(page.locator("#services tbody tr")).to_have_count(1)
+    page.get_by_role("button", name="Show all services").first.click()
+    expect(page.locator("#services tbody tr")).not_to_have_count(1)
+
+
+def test_no_match_says_so_and_reset_recovers(page):
+    page.fill("#f-q", "zzz")
+    expect(page.locator("#attention")).to_have_text(re.compile("No services match the filters."))
+    page.locator("#alert-reset").click()
+    expect(page.locator("#services tbody tr").first).to_have_attribute("data-service", "search")
+
+
+def test_phone_in_light_mode_has_no_sideways_scroll(browser, base_url):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, color_scheme="light")
+    phone = context.new_page()
+    phone.goto(base_url)
+    phone.wait_for_selector("#services tbody tr[data-service]")
+    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    context.close()
