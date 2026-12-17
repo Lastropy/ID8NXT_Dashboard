@@ -57,12 +57,13 @@ def page(browser, base_url):
 
 
 def test_loads_cleanly_and_flags_search(page):
-    expect(page.locator(".alert", has_text="search").filter(has_text="Critical")).to_be_visible()
+    expect(page.locator("#verdict h2")).to_have_text(re.compile("search needs you", re.I))
+    expect(page.locator(".evidence", has_text="search").filter(has_text="Critical")).to_be_visible()
     expect(page.locator("#services tbody tr").first).to_have_attribute("data-service", "search")
-    # The alert and the table must show the same error rate.
-    cell = page.locator("#services tbody tr[data-service=search] td").nth(3).inner_text()
-    expect(page.locator(".alert li", has_text="Error rate")).to_contain_text(
-        f"Error rate {cell} vs"
+    # The evidence and the table must show the same error rate.
+    cell = page.locator("#services tbody tr", has_text="search").locator("td").nth(3).inner_text()
+    expect(page.locator(".evidence li", has_text="Error rate")).to_contain_text(
+        f"Error rate {cell}, was"
     )
     assert page.errors == []
 
@@ -88,9 +89,16 @@ def test_service_button_filters_and_toggles(page):
 
 def test_no_match_says_so_and_reset_recovers(page):
     page.fill("#f-q", "zzz")
-    expect(page.locator("#attention")).to_have_text(re.compile("No services match the filters."))
-    page.locator("#alert-reset").click()
+    expect(page.locator("#verdict h2")).to_have_text("No services match the filters.")
+    page.locator("#verdict-reset").click()
     expect(page.locator("#services tbody tr").first).to_have_attribute("data-service", "search")
+
+
+def test_search_keeps_a_trailing_space_while_typing(page):
+    page.locator("#f-q").press_sequentially("us ")
+    expect(page.locator("#services tbody tr")).to_have_count(1)  # waits for the debounce
+    assert page.input_value("#f-q") == "us "
+    assert "q=us" in page.url and "q=us+" not in page.url
 
 
 def test_phone_in_light_mode_has_no_sideways_scroll(browser, base_url):

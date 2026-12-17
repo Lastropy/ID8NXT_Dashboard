@@ -1,8 +1,8 @@
 // Line chart: SVG drawing, hover and tooltip. Knows nothing about the page around it.
 import { dayNumber, esc, fmtDay, isoFromDayNumber, number } from "./format.js";
 
-// The width follows the container, so text stays the same size on a phone.
-const CHART = { h: 240, left: 44, right: 12, top: 18, bottom: 26 };
+const MARGIN = { left: 44, right: 12, top: 18, bottom: 26 };
+const LABEL_GAP = 13; // minimum vertical distance between two end labels
 
 // Tick values from 0 up to at least `top`, with a round step (1, 2 or 5 x 10^n).
 function niceTicks(top, wanted = 4) {
@@ -34,33 +34,41 @@ function pathFor(points) {
   return parts.join("");
 }
 
-// `services` fixes the series order; `colorOf` maps a service to its colour.
-export function lineChart(container, seriesByService, { services, colorOf, key, format, asOf }) {
-  const plot = container.querySelector(".plot");
-  const legend = container.querySelector(".legend");
-  const names = services.filter((s) => seriesByService[s] && seriesByService[s].length);
-  const values = names
-    .flatMap((s) => seriesByService[s].map((r) => r[key]))
-    .filter((v) => v != null);
+// Push labels down until none is closer than LABEL_GAP to the one above it.
+function spread(labels) {
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++)
+    labels[i].y = Math.max(labels[i].y, labels[i - 1].y + LABEL_GAP);
+}
+
+// `series` is drawn in order: [{ name, rows, tone, labelled }]. `tone` is a CSS class that
+// sets the colour (critical, warning or muted); `labelled` writes the name at the line end.
+// `baseline` draws a dashed reference line.
+export function lineChart(
+  plot,
+  series,
+  { key, format, asOf, label, height = 240, baseline = null },
+) {
+  const withRows = series.filter((s) => s.rows.length);
+  const values = withRows.flatMap((s) => s.rows.map((r) => r[key])).filter((v) => v != null);
 
   if (values.length === 0) {
-    legend.innerHTML = "";
     plot.innerHTML = `<div class="empty">No data for this selection</div>`;
     return;
   }
 
-  // Only the swatch is coloured; the label keeps the normal text colour.
-  legend.innerHTML = names
-    .map((s) => `<span><i style="color:${colorOf(s)}"></i>${esc(s)}</span>`)
-    .join("");
-
   // Scales
-  const { h, left, right, top, bottom } = CHART;
+  const { left, top, bottom } = MARGIN;
+  const labelled = withRows.filter((s) => s.labelled);
+  const longest = Math.max(0, ...labelled.map((s) => s.name.length));
+  const right = labelled.length ? MARGIN.right + longest * 6.5 : MARGIN.right;
+  const h = height;
   const w = plot.clientWidth;
-  const days = [...new Set(names.flatMap((s) => seriesByService[s].map((r) => r.date)))].sort();
+  const days = [...new Set(withRows.flatMap((s) => s.rows.map((r) => r.date)))].sort();
   const firstDay = dayNumber(days[0]);
   const lastDay = dayNumber(days[days.length - 1]);
-  const ticks = niceTicks(Math.max(...values) * 1.1);
+  // The `|| 1` keeps an all-zero chart from collapsing to no ticks and NaN paths.
+  const ticks = niceTicks(Math.max(...values, baseline ?? 0) * 1.1 || 1);
   const yMax = ticks[ticks.length - 1];
   const x = (day) =>
     left +
@@ -92,38 +100,47 @@ export function lineChart(container, seriesByService, { services, colorOf, key, 
        <text class="recent-label" x="${x(recentFrom) + 4}" y="${top - 5}">last 7 days</text>`
       : "";
 
-  const lines = names
-    .map((s) => {
-      const points = seriesByService[s].map((r) =>
-        r[key] == null ? null : [x(dayNumber(r.date)), y(r[key])],
-      );
-      return `<path class="line" data-service="${esc(s)}" style="stroke:${colorOf(s)}" d="${pathFor(points)}"/>`;
-    })
+  const reference =
+    baseline == null
+      ? ""
+      : `<line class="baseline" x1="${left}" x2="${w - right}" y1="${y(baseline)}" y2="${y(baseline)}"/>`;
+
+  const pointsOf = (s) =>
+    s.rows.map((r) => (r[key] == null ? null : [x(dayNumber(r.date)), y(r[key])]));
+  const lines = withRows
+    .map((s) => `<path class="line ${s.tone}" d="${pathFor(pointsOf(s))}"/>`)
     .join("");
 
-  const dots = names
-    .map(
-      (s) =>
-        `<circle class="dot" data-service="${esc(s)}" r="4" style="fill:${colorOf(s)}" visibility="hidden"/>`,
-    )
+  const ends = labelled
+    .map((s) => ({ name: s.name, tone: s.tone, point: pointsOf(s).filter(Boolean).pop() }))
+    .filter((e) => e.point)
+    .map((e) => ({ ...e, x: e.point[0] + 6, y: e.point[1] + 4 }));
+  spread(ends);
+  const endLabels = ends
+    .map((e) => `<text class="end-label ${e.tone}" x="${e.x}" y="${e.y}">${esc(e.name)}</text>`)
     .join("");
 
-  plot.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(container.querySelector("h2").textContent)}">
+  const dots = withRows
+    .map((s) => `<circle class="dot ${s.tone}" r="4" visibility="hidden"/>`)
+    .join("");
+
+  plot.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
     ${recent}
     <g class="grid">${grid}</g>
+    ${reference}
     <g class="axis">${yLabels}${xLabels}</g>
     ${lines}
+    ${endLabels}
     <line class="cross" y1="${top}" y2="${h - bottom}" visibility="hidden"/>
     ${dots}
     <rect class="hover-area" x="${left}" y="${top}" width="${w - left - right}" height="${h - top - bottom}" fill="transparent"/>
   </svg>`;
 
   attachHover(plot.querySelector("svg"), {
-    names,
-    seriesByService,
+    series: withRows,
     key,
     format,
-    colorOf,
+    right,
     w,
     days,
     firstDay,
@@ -143,8 +160,8 @@ function attachHover(svg, c) {
     // The SVG is scaled by CSS, so convert the mouse position back to viewBox units.
     const box = svg.getBoundingClientRect();
     const svgX = ((event.clientX - box.left) / box.width) * c.w;
-    const span = c.w - CHART.left - CHART.right;
-    const day = c.firstDay + ((svgX - CHART.left) / span) * (c.lastDay - c.firstDay);
+    const span = c.w - MARGIN.left - c.right;
+    const day = c.firstDay + ((svgX - MARGIN.left) / span) * (c.lastDay - c.firstDay);
     const date = nearest(c.days, day);
     const px = c.x(dayNumber(date));
 
@@ -152,18 +169,17 @@ function attachHover(svg, c) {
     cross.setAttribute("x2", px);
     cross.setAttribute("visibility", "visible");
 
-    const rows = c.names.map((s) => {
-      const row = c.seriesByService[s].find((r) => r.date === date);
+    const rows = c.series.map((s, i) => {
+      const row = s.rows.find((r) => r.date === date);
       const value = row ? row[c.key] : null;
-      const dot = dots.find((d) => d.dataset.service === s);
       if (value == null) {
-        dot.setAttribute("visibility", "hidden");
+        dots[i].setAttribute("visibility", "hidden");
       } else {
-        dot.setAttribute("cx", px);
-        dot.setAttribute("cy", c.y(value));
-        dot.setAttribute("visibility", "visible");
+        dots[i].setAttribute("cx", px);
+        dots[i].setAttribute("cy", c.y(value));
+        dots[i].setAttribute("visibility", "visible");
       }
-      return { service: s, value };
+      return { name: s.name, tone: s.tone, value };
     });
     // Highest first; services with no value for the day go last.
     rows.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
@@ -173,7 +189,7 @@ function attachHover(svg, c) {
         rows
           .map(
             (r) =>
-              `<div class="t-row"><i style="background:${c.colorOf(r.service)}"></i><span>${esc(r.service)}</span>` +
+              `<div class="t-row ${r.tone}"><i></i><span>${esc(r.name)}</span>` +
               `<span>${r.value == null ? "—" : c.format(r.value)}</span></div>`,
           )
           .join(""),
