@@ -6,15 +6,16 @@
 |---|---|
 | Dependency inversion and injection | `UsageStore` Protocol in `app/store.py`. Endpoints get it through FastAPI `Depends`. Tests inject a fake store. |
 | Open/closed | `Rule` Protocol in `app/rules.py`. Add a rule and `assess()` doesn't change. A test passes a custom rule. |
-| Single responsibility | One module per concern: `data.py` cleans, `store.py` supplies, `rules.py` judges, `metrics.py` summarises, `main.py` serves HTTP. |
+| Single responsibility | One module per concern: `data.py` cleans, `store.py` supplies, `rules.py` judges, `metrics.py` summarises, `main.py` serves HTTP. On the page, `app.js` handles state and rendering, `chart.js` draws. |
 | Pure core, I/O at the edges | Cleaning, rules and metrics are plain functions over rows. File reading is in `JsonFileStore`. HTTP is in `main.py`. |
+| Checked automatically | pre-commit runs black, prettier and pylint (10/10) on every commit; 29 unit/API and 6 browser tests. |
 
 **Not abstracted on purpose:** the cleaning steps are plain functions, not a plugin chain, and the front end is vanilla JS with no framework. This is an hour-sized task, and plain code is easier to read. The seams are where a second implementation is likely: the data source and the alert rules.
 
 ## How to extend
 
 - **New data source:** write a class with `rows()` and `notes()` (see `UsageStore`) and pass it to `create_app()`. Touch `app/store.py`.
-- **New alert:** add a `ZScoreRule` subclass (or any `Rule`) and add it to `DEFAULT_RULES`. Touch `app/rules.py`.
+- **New alert:** add a `ZScoreRule` subclass (or any `Rule`) to `DEFAULT_RULES` in `app/rules.py`. For a new metric, add how to show it to `SHOWN` in `app/metrics.py`.
 - **New endpoint:** add a route that takes `store: UsageStore = Depends(get_store)`. Touch `app/main.py`, and `app/metrics.py` if it needs a new calculation.
 
 ## At scale (tons of logs, tons of services)
@@ -46,4 +47,4 @@ The time-series DB could be ClickHouse or Timescale. The rules stay the same, bu
 
 ## Deployment
 
-`render.yaml` is a Render Blueprint for the free tier. It installs from `pyproject.toml` and starts the same FastAPI app; the first request after idle can take 30–60 s.
+Live at https://service-health-jq6q.onrender.com. `render.yaml` is a Render Blueprint for the free tier: it installs from `pyproject.toml` and starts the same FastAPI app. The first request after idle can take 30–60 s. The repo is linked by public URL (Render needs no GitHub access), so redeploys are manual.

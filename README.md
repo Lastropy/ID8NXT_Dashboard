@@ -2,7 +2,7 @@
 
 A page for an operations lead with ten minutes: what is getting worse, how bad, where, and whether to trust the numbers.
 
-**Live demo:** _link added after deploy_ (free tier: first load can take ~30–60 s)
+**Live demo:** https://service-health-jq6q.onrender.com (free tier: the first load after idle can take ~30–60 s)
 
 ## Run it
 
@@ -14,7 +14,15 @@ python run.py e2e      # 6 browser tests (installs Playwright and Chromium)
 
 Python 3.10+. The first run creates `.venv` and installs the dependencies from `pyproject.toml`.
 
-Contributors: `pip install -e ".[dev]" && pre-commit install`. The hooks then format and lint on every commit.
+Contributors: `pip install -e ".[dev]" && pre-commit install`. Every commit is then formatted (black, prettier) and linted (pylint).
+
+```
+app/      backend: data.py (clean) · store.py · rules.py · metrics.py · main.py (API)
+static/   page: index.html · app.js · chart.js · format.js · style.css
+tests/    unit and API tests; e2e/ has the browser tests
+data/     the raw dataset
+docs/     the brief, the plan, the design
+```
 
 ## What the page answers
 
@@ -33,7 +41,7 @@ flowchart LR
     B --> C["JsonFileStore<br/>UsageStore"]
     C --> D["metrics.py<br/>+ rules.py"]
     D --> E["FastAPI<br/>/api/*"]
-    E --> F["page<br/>app.js"]
+    E --> F["page<br/>app.js + chart.js"]
 ```
 
 ## Data issues and fixes
@@ -63,7 +71,7 @@ Each service is compared with its own normal: the last 7 days against the 21 day
 | p95 | 3 | 1.25x | 2x |
 | Spend per day | 3 | 1.25x | never |
 
-"Since" is the first day of the unbroken run over the line. Alerts always use the full history, so short date ranges still get them.
+Rules decide on the adjusted values; the page shows the plain 7-day vs 21-day numbers, so the alert and the table agree. "Since" is the first day of the unbroken run over the line. Alerts always use the full history, so short date ranges still get them.
 
 **Result on this data:** only **search** is flagged, critical.
 
@@ -89,20 +97,21 @@ Errors: unknown service gives 404, start after end gives 400, a bad date gives 4
 
 - p95 is the median of the daily p95s. A true p95 can't be rebuilt from daily numbers.
 - Error rate is total errors over total requests, not an average of daily rates.
-- Data is cleaned once at startup and held in memory. No auth, no caching. Fine for 8 services; [DESIGN.md](DESIGN.md) covers scale.
+- Data is cleaned once at startup and held in memory. No auth, no caching. Fine for 8 services; [docs/DESIGN.md](docs/DESIGN.md) covers scale.
 
 ## One thing I'd change
 
 Validate and roll up the data at ingest, instead of cleaning it at read time. Bad rows would be quarantined with a reason, and the API would read already-clean daily rollups. Today the cleaning heuristics (like the row reassignment) run on every start and get shaky if the data grows or changes shape.
 
-More in [DESIGN.md](DESIGN.md): design principles, how to extend, and what changes at scale.
+More in [docs/DESIGN.md](docs/DESIGN.md): design principles, how to extend, and what changes at scale.
 
 ## Where I stopped
 
 - Phone layout is checked only for sideways scroll.
 - Few browser tests.
 - No auth.
+- Render redeploys are manual (the repo is linked by public URL, so Render needs no GitHub access).
 
 ## How it was built
 
-With Claude Code, not Codex as the brief asked. A plan first ([PLAN.md](PLAN.md)), then parallel implementation agents. Each step was reviewed, tested and committed. The commit history tells the story.
+With Claude Code, not Codex as the brief asked. A plan first ([docs/PLAN.md](docs/PLAN.md)), then parallel implementation agents. Each step was reviewed, tested and committed. The commit history tells the story.

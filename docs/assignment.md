@@ -8,7 +8,7 @@ An operations lead has thirty days of usage data for eight services, and ten min
 
 > **Heads up:** the data has a few rough edges. Handle the ones you notice and tell us what you did; you don't need to find them all.
 
-**Dataset:** [service-usage.json](https://hiring.id8devhub.com/datasets/service-usage.json) (copy in [`data/service-usage.json`](data/service-usage.json))
+**Dataset:** [service-usage.json](https://hiring.id8devhub.com/datasets/service-usage.json) (copy in [`data/service-usage.json`](../data/service-usage.json))
 
 ## The core (all we need)
 

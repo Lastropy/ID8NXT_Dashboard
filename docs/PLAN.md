@@ -32,3 +32,9 @@ An ops lead with ten minutes. The page answers, top to bottom:
 - **`UsageStore` seam:** the API reads data through an interface, so a database can replace the file. Tests use a fake store.
 - **Pluggable, weekday-aware rules:** fixed thresholds missed quiet weekends and noisy services. Each rule now compares a service with its own normal, and adding a rule doesn't touch `assess()`.
 - **pyproject + Render:** one place for dependencies, and a `render.yaml` for a live demo.
+
+## Round 3 (audit)
+- **Numbers agree:** the alert showed adjusted values, the table plain ones. Rules still decide on adjusted values; everything shown is plain.
+- **Front-end audit:** keyboard-friendly service buttons, a wake-up note for the free server, a clear empty state, dated 7-day labels, chart code in its own module, a phone-width test.
+- **Quality gates:** black, prettier and pylint run before every commit.
+- **Tidy root:** docs moved to `docs/`; the app is live on Render.
