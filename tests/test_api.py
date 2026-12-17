@@ -1,8 +1,26 @@
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.data import Note, Row
+from app.main import app, create_app
 
 client = TestClient(app)
+
+
+class FakeStore:
+    def rows(self):
+        return [Row(f"2026-10-0{d}", "tiny", "eu", 100, 1, 50.0, 2.0) for d in (1, 2, 3)]
+
+    def notes(self):
+        return [Note("missing_day", "2026-10-04", "tiny", "No data for this day.")]
+
+
+def test_api_reads_from_whatever_store_it_is_given():
+    fake = TestClient(create_app(FakeStore()))
+    meta = fake.get("/api/meta").json()
+    assert meta["services"] == ["tiny"] and meta["row_count"] == 3
+    assert meta["date_min"] == "2026-10-01" and meta["date_max"] == "2026-10-03"
+    assert [n["kind"] for n in meta["data_notes"]] == ["missing_day"]
+    assert list(fake.get("/api/dashboard").json()["daily"]) == ["tiny"]
 
 
 def test_meta_lists_services_and_data_notes():
