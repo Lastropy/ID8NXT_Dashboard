@@ -2,7 +2,7 @@
 
 from fastapi.testclient import TestClient
 
-from app.data import Note, Row
+from app.models import Note, Row
 from app.main import app, create_app
 
 # pylint: disable=missing-function-docstring  # test names say what they check
@@ -18,6 +18,25 @@ class FakeStore:
 
     def notes(self):
         return [Note("missing_day", "2026-10-04", "tiny", "No data for this day.")]
+
+
+class EmptyStore:
+    """No data at all."""
+
+    def rows(self):
+        return []
+
+    def notes(self):
+        return []
+
+
+def test_empty_store_gives_an_empty_dashboard_not_an_error():
+    resp = TestClient(create_app(EmptyStore())).get("/api/dashboard")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["totals"]["requests"] == 0 and body["totals"]["days"] == 0
+    assert body["trend"] is None and body["attention"] == [] and body["services"] == []
+    assert body["daily"] == {} and body["filters"]["as_of"] is None
 
 
 def test_api_reads_from_whatever_store_it_is_given():

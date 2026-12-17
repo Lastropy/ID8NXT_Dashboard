@@ -2,8 +2,9 @@
 
 from datetime import date, timedelta
 
-from app.data import Row, load_clean
-from app.metrics import SHOWN, assess, dashboard, error_rate, filter_rows, median_p95
+from app.ingest.cleaning import load_clean
+from app.models import Row
+from app.health.metrics import SHOWN, assess, dashboard, error_rate, filter_rows, median_p95
 
 # pylint: disable=missing-function-docstring  # test names say what they check
 
@@ -106,6 +107,25 @@ def test_real_data_flags_search_and_only_search():
     assert metrics["p95_ms"]["since"] == "2026-10-21"
     # The service list puts the problem first.
     assert result["services"][0]["service"] == "search"
+
+
+def test_service_that_stops_sending_data_is_critical():
+    rows = [r for r in load_clean().rows if not (r.service == "ledger" and r.date >= "2026-10-24")]
+    result = dashboard(rows, None, None, None, None)
+    ledger = next(a for a in result["attention"] if a["service"] == "ledger")
+    assert ledger["status"] == "critical"
+    assert [s["metric"] for s in ledger["signals"]] == ["no_data"]
+    assert ledger["signals"][0]["since"] == "2026-10-24"
+    assert ledger["signals"][0]["message"] == "No data since Oct 24"
+    assert "ledger" in {p["service"] for p in result["services"]}
+
+
+def test_quiet_service_is_listed_with_zero_totals_in_a_range_with_no_rows():
+    rows = [r for r in load_clean().rows if not (r.service == "ledger" and r.date >= "2026-10-24")]
+    result = dashboard(rows, "ledger", date(2026, 10, 24), None, None)
+    quiet = result["services"][0]
+    assert quiet["service"] == "ledger" and quiet["requests"] == 0 and quiet["days"] == 0
+    assert quiet["health"]["status"] == "critical"
 
 
 def test_alert_numbers_match_the_table():

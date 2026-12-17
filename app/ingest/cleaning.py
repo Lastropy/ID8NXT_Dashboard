@@ -6,57 +6,18 @@ Every fix is recorded as a Note, so the page can show what changed and why.
 from __future__ import annotations
 
 import json
+import math
 import statistics
-from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 
-DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "service-usage.json"
+from ..models import CleanResult, Note, Row
+
+DATA_FILE = Path(__file__).resolve().parents[2] / "data" / "service-usage.json"
 
 # A row looks like a service if its requests are within this factor of the service's median.
 FITS_OWN_SERVICE = 3.0
 FITS_OTHER_SERVICE = 1.5
-
-
-@dataclass
-class Row:
-    """One day of usage for one service."""
-
-    date: str
-    service: str
-    region: str
-    requests: int
-    errors: int
-    p95_ms: float | None
-    cost_usd: float
-
-    def to_dict(self) -> dict:
-        """This row as a plain dict."""
-        return asdict(self)
-
-
-@dataclass
-class Note:
-    """One fix made to the raw data, shown on the page."""
-
-    # duplicate | renamed | reassigned | dropped | negative_cost
-    # | missing_value | missing_day | invalid
-    kind: str
-    date: str | None
-    service: str | None
-    detail: str
-
-    def to_dict(self) -> dict:
-        """This note as a plain dict."""
-        return asdict(self)
-
-
-@dataclass
-class CleanResult:
-    """The cleaned rows and the notes explaining every fix."""
-
-    rows: list[Row]
-    notes: list[Note]
 
 
 def load_clean(path: Path = DATA_FILE) -> CleanResult:
@@ -104,7 +65,21 @@ def clean(raw: list[dict]) -> CleanResult:
 
 
 def _number(value) -> float | None:
-    return None if isinstance(value, bool) or not isinstance(value, (int, float)) else float(value)
+    """The value as a float, or None if it isn't a finite number (json.load accepts NaN)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def _problem(day, label, requests, errors, cost) -> str | None:
+    """Why this record can't be used, or None if it can."""
+    if not (day and label and requests is not None and errors is not None and cost is not None):
+        return "is missing a required field or has a number that isn't finite"
+    if min(requests, errors) < 0 or requests != int(requests) or errors != int(errors):
+        return "has requests or errors that aren't whole, non-negative counts"
+    if errors > requests:
+        return "has more errors than requests"
+    return None
 
 
 def _parse(raw, notes):
@@ -118,14 +93,10 @@ def _parse(raw, notes):
             date.fromisoformat(day)
         except ValueError:
             day = None
-        if not (day and label and requests is not None and errors is not None and cost is not None):
+        problem = _problem(day, label, requests, errors, cost)
+        if problem:
             notes.append(
-                Note(
-                    "invalid",
-                    day,
-                    label.lower() or None,
-                    f"Record #{i} is missing a required field; dropped.",
-                )
+                Note("invalid", day, label.lower() or None, f"Record #{i} {problem}; dropped.")
             )
             continue
         rows.append(

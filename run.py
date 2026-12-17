@@ -21,11 +21,28 @@ PYPROJECT = ROOT / "pyproject.toml"
 PY = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
+def has_pip() -> bool:
+    """True if .venv exists and its pip works."""
+    return (
+        PY.exists()
+        and subprocess.call(
+            [str(PY), "-m", "pip", "--version"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        == 0
+    )
+
+
 def ensure_env(extras: str) -> None:
     """Install the project with `extras` into .venv unless its hash stamp is current."""
-    if not PY.exists():
+    if not has_pip():
+        # Also rebuilds a .venv left half-made by an interrupted first run.
         print("Creating .venv ...", flush=True)
-        venv.create(VENV, with_pip=True)
+        try:
+            venv.create(VENV, with_pip=True, clear=True)
+        except (subprocess.CalledProcessError, ImportError):
+            sys.exit("Could not create .venv with pip. Try installing python3-venv, then rerun.")
     stamp = VENV / f".install-{extras.replace(',', '-')}.sha256"
     digest = hashlib.sha256(PYPROJECT.read_bytes()).hexdigest()
     if stamp.exists() and stamp.read_text() == digest:

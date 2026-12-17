@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import ClassVar, Protocol
 
-from .data import Row
+from ..models import Row
 
 MAD_TO_SIGMA = 1.4826
 MIN_SIGMA = 0.05  # as a share of the median

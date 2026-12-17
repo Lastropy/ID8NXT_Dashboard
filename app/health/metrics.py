@@ -10,7 +10,7 @@ import statistics
 from collections.abc import Sequence
 from datetime import date, timedelta
 
-from .data import Row
+from ..models import Row
 from .rules import DEFAULT_RULES, Rule
 
 RECENT_DAYS, BASELINE_DAYS = 7, 21  # "getting worse" = last 7 days vs the 21 before
@@ -90,6 +90,17 @@ def _describe(signal: dict, recent: dict, baseline: dict) -> dict:
     return {**signal, "ratio": ratio, "message": message}
 
 
+def _no_data(last_row_day: str) -> dict:
+    since = date.fromisoformat(last_row_day) + timedelta(days=1)
+    return {
+        "metric": "no_data",
+        "severity": "critical",
+        "since": since.isoformat(),
+        "ratio": None,
+        "message": f"No data since {since:%b} {since.day}",
+    }
+
+
 def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) -> dict:
     """Is this service getting worse? `rows` = full history of one service (or a group)."""
     recent_start = as_of - timedelta(days=RECENT_DAYS - 1)
@@ -99,6 +110,11 @@ def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) 
     base = [r for r in history if base_start.isoformat() <= r.date < recent_start.isoformat()]
     result = {"status": "ok", "signals": [], "recent": _summary(recent), "baseline": _summary(base)}
 
+    if not recent and len({r.date for r in history}) >= RECENT_DAYS:
+        # Went quiet after a real history: the worst outage, so never "unknown".
+        result["status"] = "critical"
+        result["signals"] = [_no_data(max(r.date for r in history))]
+        return result
     if not recent or len({r.date for r in base}) < RECENT_DAYS:
         result["status"] = "unknown"
         return result
@@ -113,30 +129,7 @@ def assess(rows: list[Row], as_of: date, rules: Sequence[Rule] = DEFAULT_RULES) 
     return result
 
 
-def dashboard(
-    all_rows: list[Row], service, start: date | None, end: date | None, q: str | None
-) -> dict:
-    """Everything the page renders for one filter selection."""
-    rows = filter_rows(all_rows, service, start, end, q)
-    last_day = date.fromisoformat(max(r.date for r in all_rows))
-    as_of = min(end, last_day) if end else last_day
-
-    per_service = []
-    for s in sorted({r.service for r in rows}):
-        mine = [r for r in rows if r.service == s]
-        per_service.append(
-            {
-                "service": s,
-                "region": statistics.mode(r.region for r in mine),
-                **totals(mine),
-                # Trend uses full history, so a short date range still gets alerts.
-                "health": assess([r for r in all_rows if r.service == s], as_of),
-            }
-        )
-    rank = {"critical": 0, "warning": 1, "unknown": 2, "ok": 3}
-    per_service.sort(key=lambda p: (rank[p["health"]["status"]], -p["cost_usd"]))
-
-    visible = {p["service"] for p in per_service}
+def _daily(rows: list[Row]) -> dict[str, list[dict]]:
     daily: dict[str, list[dict]] = {}
     for r in rows:
         daily.setdefault(r.service, []).append(
@@ -149,14 +142,44 @@ def dashboard(
                 "cost_usd": r.cost_usd,
             }
         )
+    return daily
 
+
+def dashboard(
+    all_rows: list[Row], service, start: date | None, end: date | None, q: str | None
+) -> dict:
+    """Everything the page renders for one filter selection."""
+    rows = filter_rows(all_rows, service, start, end, q)
+    as_of = None
+    if all_rows:
+        last_day = date.fromisoformat(max(r.date for r in all_rows))
+        as_of = min(end, last_day) if end else last_day
+
+    per_service = []
+    # Dates don't decide who is listed, so a service that went quiet still shows up.
+    listed = filter_rows(all_rows, service, q=q)
+    for s in sorted({r.service for r in listed}):
+        mine = [r for r in rows if r.service == s]
+        per_service.append(
+            {
+                "service": s,
+                "region": statistics.mode(r.region for r in listed if r.service == s),
+                **totals(mine),
+                # Trend uses full history, so a short date range still gets alerts.
+                "health": assess([r for r in all_rows if r.service == s], as_of),
+            }
+        )
+    rank = {"critical": 0, "warning": 1, "unknown": 2, "ok": 3}
+    per_service.sort(key=lambda p: (rank[p["health"]["status"]], -p["cost_usd"]))
+
+    visible = {p["service"] for p in per_service}
     return {
         "filters": {
             "service": service,
             "start": start and start.isoformat(),
             "end": end and end.isoformat(),
             "q": q or None,
-            "as_of": as_of.isoformat(),
+            "as_of": as_of and as_of.isoformat(),
         },
         "totals": totals(rows),
         "trend": assess([r for r in all_rows if r.service in visible], as_of) if visible else None,
@@ -170,5 +193,5 @@ def dashboard(
             if p["health"]["status"] in ("critical", "warning")
         ],
         "services": per_service,
-        "daily": daily,
+        "daily": _daily(rows),
     }

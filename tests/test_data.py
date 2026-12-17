@@ -1,6 +1,6 @@
 """Data-cleaning rules, each tested on a tiny hand-made input, then on the real file."""
 
-from app.data import clean, load_clean
+from app.ingest.cleaning import clean, load_clean
 
 # pylint: disable=missing-function-docstring  # test names say what they check
 
@@ -81,6 +81,19 @@ def test_unreadable_records_are_dropped_with_a_note():
     result = clean([rec("not-a-date", "a"), {"date": "2026-10-01", "service": "a"}])
     assert not result.rows
     assert kinds(result) == ["invalid", "invalid"]
+
+
+def test_impossible_numbers_are_dropped_with_a_note():
+    bad = [
+        rec("2026-10-01", "a", requests=10, errors=11),
+        rec("2026-10-02", "a", requests=-5, errors=0),
+        rec("2026-10-03", "a", requests=float("nan")),
+        rec("2026-10-04", "a", requests=10.5, errors=1),
+    ]
+    result = clean(bad)
+    assert not result.rows
+    assert kinds(result) == ["invalid"] * 4
+    assert "more errors than requests" in result.notes[0].detail
 
 
 def test_gaps_are_reported():

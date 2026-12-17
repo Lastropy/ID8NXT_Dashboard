@@ -8,7 +8,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from .data import DATA_FILE, Note, Row, load_clean
+from ..models import Note, Row
+from .cleaning import DATA_FILE, load_clean
 
 
 class UsageStore(Protocol):

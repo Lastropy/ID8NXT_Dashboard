@@ -9,8 +9,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import metrics
-from .store import JsonFileStore, UsageStore
+from .health import metrics
+from .ingest.store import JsonFileStore, UsageStore
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
