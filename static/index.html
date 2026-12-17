@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service health</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="top">
+      <div>
+        <h1>Service health</h1>
+        <p class="sub" id="asof">Loading…</p>
+      </div>
+    </header>
+
+    <form class="filters" id="filters" onsubmit="return false">
+      <label>Service
+        <select id="f-service"><option value="">All services</option></select>
+      </label>
+      <label>Search
+        <input id="f-q" type="search" placeholder="service or region" autocomplete="off">
+      </label>
+      <label>From <input id="f-start" type="date"></label>
+      <label>To <input id="f-end" type="date"></label>
+      <button type="button" id="f-reset" class="ghost">Reset</button>
+    </form>
+
+    <section id="attention" class="attention" aria-live="polite"></section>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="charts">
+      <figure class="card chart" id="chart-errors">
+        <figcaption><h2>Error rate by day</h2><span class="unit">% of requests</span></figcaption>
+        <div class="legend"></div><div class="plot"></div>
+      </figure>
+      <figure class="card chart" id="chart-p95">
+        <figcaption><h2>p95 latency by day</h2><span class="unit">ms</span></figcaption>
+        <div class="legend"></div><div class="plot"></div>
+      </figure>
+    </section>
+
+    <section class="card">
+      <h2>Services <span class="hint">worst first · click a row to focus it</span></h2>
+      <div class="table-wrap">
+        <table id="services">
+          <thead><tr>
+            <th>Status</th><th>Service</th><th>Region</th>
+            <th class="num">Requests</th><th class="num">Error rate</th>
+            <th class="num">p95 (typical day)</th><th class="num">Spend</th>
+            <th>Last 7 days vs 21 before</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card notes">
+      <details id="notes" open>
+        <summary><h2>Data notes</h2><span class="hint" id="notes-count"></span></summary>
+        <p class="hint">The raw file had rough edges. These are every change made before any number on this page was computed.</p>
+        <ul></ul>
+      </details>
+    </section>
+
+    <p class="error" id="error" hidden></p>
+  </main>
+  <div class="tooltip" id="tooltip" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
