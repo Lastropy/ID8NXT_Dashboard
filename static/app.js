@@ -28,6 +28,7 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const pct = (v) => (v == null ? "—" : v.toFixed(2) + "%");
 const money = (v) => "$" + number.format(Math.round(v));
 const perDay = (v) => (v == null ? "—" : money(v) + "/day");
+const ms = (v) => (v == null ? "—" : number.format(Math.round(v)) + " ms");
 const plural = (n, one, many) => `${number.format(n)} ${n === 1 ? one : many}`;
 
 // A service keeps the same colour everywhere: it depends only on its place in meta.services.
@@ -129,12 +130,12 @@ function render(data) {
   renderTable(data);
 }
 
+const rangeLabel = (filters) => `${fmtDay(filters.start || meta.date_min)} – ${fmtDay(filters.end || meta.date_max)}`;
+
 function renderAsOf(data) {
   const { filters, totals } = data;
-  const from = filters.start || meta.date_min;
-  const to = filters.end || meta.date_max;
   $("asof").textContent =
-    `Data through ${fullDayFormat.format(parseDay(filters.as_of))} · showing ${fmtDay(from)} – ${fmtDay(to)}` +
+    `Data through ${fullDayFormat.format(parseDay(filters.as_of))} · showing ${rangeLabel(filters)}` +
     ` (${plural(totals.days, "day", "days")}) · ${plural(data.services.length, "service", "services")}`;
 }
 
@@ -179,17 +180,17 @@ function renderKpis(data) {
 
   const tiles = [
     {
-      label: "Error rate",
-      value: empty ? "—" : pct(totals.error_rate_pct),
-      delta: delta(`Last 7 days <b>${pct(recent?.error_rate_pct)}</b> vs ${pct(before?.error_rate_pct)} before`),
+      label: "Error rate · last 7 days",
+      value: empty ? "—" : pct(recent?.error_rate_pct),
+      delta: delta(`vs ${pct(before?.error_rate_pct)} the 21 days before`),
     },
     {
-      label: "Spend",
-      value: empty ? "—" : money(totals.cost_usd),
-      delta: delta(`Last 7 days <b>${perDay(recent?.cost_per_day)}</b> vs ${perDay(before?.cost_per_day)} before`),
+      label: "Spend · last 7 days",
+      value: empty ? "—" : perDay(recent?.cost_per_day),
+      delta: delta(`vs ${perDay(before?.cost_per_day)} before · ${money(totals.cost_usd)} in selected range`),
     },
     {
-      label: "Requests",
+      label: "Requests · selected range",
       value: empty ? "—" : compact.format(totals.requests),
       delta: empty ? "—" : `${number.format(totals.errors)} errors`,
     },
@@ -376,23 +377,27 @@ function renderTable(data) {
     body.innerHTML = `<tr><td colspan="8" class="hint">No services match this selection.</td></tr>`;
     return;
   }
-  body.innerHTML = data.services.map(rowHtml).join("");
+  const range = rangeLabel(data.filters);
+  body.innerHTML = data.services.map((s) => rowHtml(s, range)).join("");
   body.querySelectorAll("tr").forEach((tr) => {
     const service = tr.dataset.service;
     tr.addEventListener("click", () => setState({ service: state.service === service ? "" : service }));
   });
 }
 
-function rowHtml(s) {
+// The last-7-days value is shown; hovering gives the whole-range figure.
+function rowHtml(s, range) {
+  const now = s.health.recent;
+  const title = (value) => `title="${range}: ${value}"`;
   return `<tr data-service="${esc(s.service)}" class="${state.service === s.service ? "selected" : ""}">
     <td>${badge(s.health.status)}</td>
     <td><span class="swatch" style="background:${colorOf(s.service)}"></span>${esc(s.service)}</td>
     <td>${esc(s.region)}</td>
-    <td class="num">${number.format(s.requests)}</td>
-    <td class="num">${pct(s.error_rate_pct)}</td>
-    <td class="num">${s.p95_ms_median == null ? "— " : number.format(Math.round(s.p95_ms_median)) + " ms"}</td>
-    <td class="num">${money(s.cost_usd)}</td>
+    <td class="num" ${title(pct(s.error_rate_pct))}>${pct(now.error_rate_pct)}</td>
+    <td class="num" ${title(ms(s.p95_ms_median))}>${ms(now.p95_ms_median)}</td>
+    <td class="num" ${title(perDay(s.cost_usd / s.days))}>${perDay(now.cost_per_day)}</td>
     <td class="change">${changeText(s.health)}</td>
+    <td class="num">${number.format(s.requests)}</td>
   </tr>`;
 }
 
