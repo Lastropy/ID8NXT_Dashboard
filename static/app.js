@@ -103,13 +103,13 @@ async function getJson(url) {
 
 async function refresh() {
   writeUrl();
+  const id = ++requestId;   // also invalidates any request still in flight
   if (state.start && state.end && state.start > state.end) {
     showError("“From” must be on or before “To”.");
     return;
   }
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(state)) if (value) params.set(key, value);
-  const id = ++requestId;
   try {
     const data = await getJson("/api/dashboard?" + params);
     if (id !== requestId) return;            // a newer request has already been sent
